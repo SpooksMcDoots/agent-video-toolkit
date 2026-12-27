@@ -99,7 +99,7 @@ The full list, with every command, tool and example, is in [docs/features.md](do
 - [Getting Started](docs/getting-started.md)
 - [Modal Setup](docs/modal-setup.md) — Cloud GPU with Modal (recommended)
 - [RunPod Setup](docs/runpod-setup.md) — Cloud GPU with RunPod (alternative)
-- [Local GPU](docs/local-gpu.md): voiceover, images, upscaling, music, video clips and talking heads on your own NVIDIA card, no cloud account
+- [Local GPU](docs/local-gpu.md): voiceover, images and image editing, upscaling, music, video clips and talking heads on your own NVIDIA card, no cloud account
 - [Creating Templates](docs/creating-templates.md)
 - [Creating Brands](docs/creating-brands.md)
 - [Project System](lib/project/README.md) — Multi-session lifecycle, schema, reconciliation

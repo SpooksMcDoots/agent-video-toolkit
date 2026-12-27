@@ -368,7 +368,7 @@ to use.
 
 ### Voiceover
 
-With `TOOLKIT_GPU=local` in `.env`, voiceover (`--provider qwen3`), `flux2.py`, `upscale.py`, `music_gen.py`, `ltx2.py`, `ltx_extend.py`, `chain_video.py` and `soulx.py` run on the PC's own NVIDIA card: leave
+With `TOOLKIT_GPU=local` in `.env`, voiceover (`--provider qwen3`), `flux2.py`, `upscale.py`, `music_gen.py`, `ltx2.py`, `ltx_extend.py`, `chain_video.py`, `soulx.py` and `image_edit.py` run on the PC's own NVIDIA card: leave
 `--cloud modal` out of their commands, and do not switch to a cloud when a local job fails without asking (`docs/local-gpu.md`).
 
 ```bash

@@ -2,13 +2,16 @@
 """
 AI-powered image editing using Qwen-Image.
 
-Cloud providers:
+Providers:
 - Modal (default): the model is chosen when the app is deployed --
   Qwen-Image-Edit-2511 by default (Apache-2.0, up to 3 input images), or
   Qwen-Image-2.1 with IMAGE_EDIT_MODEL=qwen-image-2.1 (up to 10 input images,
   RGBA; Qwen Research License, NON-COMMERCIAL only). See docker/modal-image-edit.
 - RunPod: Qwen-Image-Edit-2511 + Lightning LoRA -- up to 3 input images.
   Apache-2.0, commercial OK.
+- Local (--cloud local, or TOOLKIT_GPU=local in .env): Qwen-Image-Edit-2511 with
+  Lightning, in 8-bit, on this PC's own NVIDIA card -- up to 3 input images.
+  See docs/local-gpu.md.
 
 Capabilities:
 - Background replacement (--background)
@@ -48,11 +51,14 @@ from typing import Optional
 
 try:
     import requests
+    from dotenv import load_dotenv
     from PIL import Image
 except ImportError as e:
     print(f"Missing dependency: {e}")
     print("Install with: uv sync")
     sys.exit(1)
+
+load_dotenv()
 
 sys.path.insert(0, str(Path(__file__).parent))
 from file_transfer import delete_from_r2, download_from_url, get_r2_payload_config
@@ -95,6 +101,7 @@ STYLE_PRESETS = {
 PROVIDER_DEFAULTS = {
     "modal": {"steps": 8, "max_images": 10},
     "runpod": {"steps": 8, "max_images": 3},
+    "local": {"steps": 8, "max_images": 3},
 }
 
 # Viewpoint presets
@@ -226,6 +233,9 @@ def edit_image(
     }
     if cloud == "modal" and steps_is_default:
         payload["input"]["steps_is_client_default"] = True
+
+    if cloud == "local" and (guidance != 1.0 or negative_prompt):
+        log("The local model runs without guidance: --guidance and --negative do nothing", "warn")
 
     if guidance != 1.0:
         log(f"Guidance: {guidance}", "dim")
@@ -387,6 +397,8 @@ def list_presets():
 
 
 def main():
+    from cloud_gpu import default_provider
+
     parser = argparse.ArgumentParser(
         description="AI-powered image editing using Qwen-Image "
                     "(Qwen-Image-Edit-2511 by default; Qwen-Image-2.1 if the Modal app was deployed with it)",
@@ -426,7 +438,7 @@ Examples:
     adv_group = parser.add_argument_group("Advanced")
     adv_group.add_argument("--seed", type=int, help="Random seed for reproducibility")
     adv_group.add_argument("--steps", type=int, default=None,
-                           help="Inference steps (default: 8 for Qwen-Image-Edit-2511 on Modal and RunPod; "
+                           help="Inference steps (default: 8 for Qwen-Image-Edit-2511; "
                                 "40 on a Modal app deployed with IMAGE_EDIT_MODEL=qwen-image-2.1)")
     adv_group.add_argument("--guidance", "-g", type=float, default=1.0,
                            help="Guidance scale - higher = follows prompt more strictly (default: 1.0). "
@@ -436,8 +448,10 @@ Examples:
                            help="Negative prompt - things to avoid (on an app deployed with "
                                 "Qwen-Image-2.1 it only applies with --guidance above 1)")
     adv_group.add_argument("--verbose", action="store_true", help="Show detailed output")
-    adv_group.add_argument("--cloud", type=str, default="modal", choices=["runpod", "modal"],
-                           help="Cloud GPU provider (default: modal)")
+    adv_group.add_argument("--cloud", type=str, default=default_provider(),
+                           choices=["runpod", "modal", "local"],
+                           help="GPU provider: a cloud, or local for this PC "
+                                "(default: TOOLKIT_GPU in .env, else modal)")
 
     # Utility
     parser.add_argument("--list-presets", action="store_true", help="List available presets")

@@ -7,7 +7,8 @@
     uv run tools/local_gpu.py stop                  # free the VRAM now
 
 After setup, pass --cloud local to voiceover.py, qwen3_tts.py, flux2.py, upscale.py,
-music_gen.py, ltx2.py, ltx_extend.py or soulx.py, or set TOOLKIT_GPU=local in .env to make it their default.
+music_gen.py, ltx2.py, ltx_extend.py, soulx.py or image_edit.py, or set TOOLKIT_GPU=local in .env to make it
+their default.
 
 Each tool has its own Python environment, because the models need conflicting
 packages. The first call starts a small server on 127.0.0.1 that keeps the model
@@ -16,7 +17,7 @@ tool's server runs at a time, so two models never compete for VRAM.
 
 Environments, uv's cache and logs live in LOCAL_GPU_HOME (default .local-gpu/ in
 this repo). Weights go to HF_HOME if it is set, else to LOCAL_GPU_HOME/huggingface.
-LTX's go to LOCAL_GPU_HOME/weights, which should be an SSD: it rereads them for every clip.
+Those of LTX and the Qwen image editor go to LOCAL_GPU_HOME/weights, which should be an SSD.
 See docs/local-gpu.md.
 """
 from __future__ import annotations
@@ -155,6 +156,24 @@ TOOLS = {
                 "local_dir": "{hf}/soulx/wav2vec2-base-960h"},
         },
     },
+    # Qwen-Image-Edit-2511 as the endpoint runs it, but in 8-bit files: the transformer with its
+    # 8-step Lightning distillation merged in, and the text encoder.
+    "image_edit": {
+        "size_gb": 31,
+        "repos": {
+            "Qwen/Qwen-Image-Edit-2511": {
+                "revision": "6f3ccc0b56e431dc6a0c2b2039706d7d26f22cb9",
+                "allow_patterns": ["*.json", "*.txt", "*.jinja", "vae/*"], "local_dir": "{weights}/base"},
+            "lightx2v/Qwen-Image-Edit-2511-Lightning": {
+                "revision": "107d238d68b8387e32843d0b4a2e24ceb0d3ad86",
+                "allow_patterns": ["qwen_image_edit_2511_fp8_e4m3fn_scaled_lightning_8steps_v1.0.safetensors"],
+                "local_dir": "{weights}"},
+            "Comfy-Org/Qwen-Image": {
+                "revision": "1f12b17be14c89b026c51a91d67c32f84bb047bc",
+                "allow_patterns": ["split_files/text_encoders/qwen_2.5_vl_7b_fp8_scaled.safetensors"],
+                "local_dir": "{weights}"},
+        },
+    },
 }
 
 
@@ -285,7 +304,9 @@ def _start_server(tool: str) -> dict:
         "PYTHONUTF8": "1",
         "PYTHONUNBUFFERED": "1",
         "PYTHONFAULTHANDLER": "1",  # a native crash leaves a stack in the log
-        "LTX2_VERSION": "2.3",  # the installed one, whatever .env deploys to Modal
+        # The installed ones, whatever .env deploys to Modal.
+        "LTX2_VERSION": "2.3",
+        "IMAGE_EDIT_MODEL": "qwen-image-edit-2511",
     }
     # Outlives this command, so the next call finds the model still loaded.
     detach = ({"creationflags": subprocess.CREATE_NO_WINDOW | subprocess.CREATE_NEW_PROCESS_GROUP}

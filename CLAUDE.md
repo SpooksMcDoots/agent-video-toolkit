@@ -196,7 +196,7 @@ Read the file before using a tool in its row. Each holds the commands, the choic
 | `qc.py` (project, `--render`, `--layout`, loudness), sound effects on generated movement | `docs/qc.md` |
 | Burned captions, SRT and VTT | `docs/captions.md` |
 | Cloud GPU setup, FLUX.2 or Ideogram 4, image editing, upscaling, watermark removal | `docs/image-tools.md` |
-| Running voiceover, FLUX.2, upscaling, music, LTX clips and SoulX talking heads on the user's own NVIDIA card (`--cloud local`, `TOOLKIT_GPU=local`) | `docs/local-gpu.md` |
+| Running voiceover, FLUX.2, Qwen image editing, upscaling, music, LTX clips and SoulX talking heads on the user's own NVIDIA card (`--cloud local`, `TOOLKIT_GPU=local`) | `docs/local-gpu.md` |
 | Music, choosing a take, ducking, stock sound effects | `docs/music-and-sound.md` |
 | Cut-downs to 9:16 or 1:1, highlights, redub, NotebookLM branding | `docs/repurposing.md` |
 | Talking heads (SoulX is the default, on Modal or the user's own card; SadTalker is the RunPod option) | `docs/soulx.md`, `docs/sadtalker.md` |
@@ -210,7 +210,7 @@ Read the file before using a tool in its row. Each holds the commands, the choic
 | Transitions | `lib/transitions/README.md` |
 
 Rules that hold across them:
-- With `TOOLKIT_GPU=local` in `.env`, voiceover (`--provider qwen3`), `flux2.py`, `upscale.py`, `music_gen.py`, `ltx2.py`, `ltx_extend.py`, `chain_video.py` and `soulx.py` run on the PC's own NVIDIA card: leave
+- With `TOOLKIT_GPU=local` in `.env`, voiceover (`--provider qwen3`), `flux2.py`, `upscale.py`, `music_gen.py`, `ltx2.py`, `ltx_extend.py`, `chain_video.py`, `soulx.py` and `image_edit.py` run on the PC's own NVIDIA card: leave
   `--cloud modal` out of their commands, and do not switch to a cloud when a local job fails without asking (`docs/local-gpu.md`).
 - Run `uv run tools/qc.py --project <project>` before every render and `qc.py --render <file>` after it. The
   templates do not normalise loudness, so `--fix` is what brings a render to -14 LUFS.

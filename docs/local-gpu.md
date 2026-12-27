@@ -1,6 +1,6 @@
 # Running models on your own GPU
 
-Voiceover (Qwen3-TTS), image generation and editing (FLUX.2 klein 4B), upscaling (Real-ESRGAN), music
+Voiceover (Qwen3-TTS), image generation and editing (FLUX.2 klein 4B, Qwen-Image-Edit-2511), upscaling (Real-ESRGAN), music
 (ACE-Step 1.5 XL turbo), video clips (LTX-2.3 distilled) and talking heads (SoulX-FlashHead) can run on this PC's
 NVIDIA card instead of Modal or RunPod. No cloud account is needed, and prompts, scripts, pictures and recordings
 stay on the PC.
@@ -13,14 +13,15 @@ stay on the PC.
 | `music_gen.py` | yes, except `--extract` | ~22GB |
 | `ltx2.py`, `ltx_extend.py`, `chain_video.py` | yes | ~56GB |
 | `soulx.py` | yes | ~15GB |
-| `image_edit.py`, `sadtalker.py` | not yet, cloud only | |
+| `image_edit.py` | yes | ~31GB |
+| `sadtalker.py` | not yet, cloud only | |
 
 `dewatermark.py` has its own older local mode: [optional-components.md](optional-components.md).
 
 ## Setup
 
 Needs an NVIDIA card (developed on a 16GB RTX 4060 Ti), [uv](https://docs.astral.sh/uv/), Git and ffmpeg.
-LTX also needs about 25GB of free RAM (developed on a PC with 64GB).
+LTX and the Qwen image editor also need about 25GB of free RAM (developed on a PC with 64GB).
 
 ```bash
 uv run tools/local_gpu.py setup               # everything
@@ -33,7 +34,7 @@ Setup can be re-run, and continues where it stopped. To choose where things go, 
 | Variable | Default | Holds |
 |---|---|---|
 | `HF_HOME` | `LOCAL_GPU_HOME/huggingface` | Model weights |
-| `LOCAL_GPU_HOME` | `.local-gpu/` in this repo | Python environments, uv cache, logs, and the upscaling and LTX weights. Use an SSD |
+| `LOCAL_GPU_HOME` | `.local-gpu/` in this repo | Python environments, uv cache, logs, and the upscaling, LTX and Qwen weights. Use an SSD |
 | `LOCAL_GPU_IDLE_MINUTES` | `10` | How long a loaded model waits for more work |
 | `TOOLKIT_GPU` | `modal` | `local` makes this PC the default for the tools above |
 
@@ -46,6 +47,7 @@ uv run tools/upscale.py --cloud local --input lighthouse.png --output lighthouse
 uv run tools/music_gen.py --cloud local --prompt "Calm acoustic guitar, no vocals" --duration 60 --output bg.mp3
 uv run tools/ltx2.py --cloud local --input lighthouse.png --prompt "Slow push in, waves rolling" --output clip.mp4
 uv run tools/soulx.py --cloud local --image presenter.png --audio vo.mp3 --output talking.mp4
+uv run tools/image_edit.py --cloud local --input photo.jpg --prompt "Make the jumper red" --output edited.png
 ```
 
 With `TOOLKIT_GPU=local` in `.env`, leave `--cloud local` out. A local job that fails reports the error;
@@ -81,6 +83,23 @@ have not been compared side by side for quality.
 
 While LTX is loaded about 20GB of RAM is in use, on top of the VRAM. `uv run tools/local_gpu.py stop` frees both.
 
+## Image editing
+
+`image_edit.py` runs Qwen-Image-Edit-2511, as the Modal endpoint does by default, from 8-bit files with the 8-step
+Lightning distillation merged in. The same seed gives a different picture than on Modal. Measured on the same card,
+output about one megapixel:
+
+| Edit | Time | Peak VRAM |
+|---|---|---|
+| One picture | about 1m05s | 12.7GB |
+| Three pictures combined | about 2m25s | 13.8GB |
+
+The first edit after a start takes about 80 seconds longer. While the editor is loaded about 20GB of RAM is in use.
+
+It runs without guidance, so `--guidance` and `--negative` do nothing, and the tool says so. Keep `--steps` at 8.
+`flux2.py --input` edits in about 22 seconds: use it for quick changes, and this for ones that must keep a face
+or combine pictures. Qwen-Image-2.1, the non-commercial option on Modal, has no local version.
+
 ## Talking heads
 
 SoulX-FlashHead, with the model files and settings the Modal endpoint uses. Measured on the same card:
@@ -104,6 +123,8 @@ Use a picture of yourself, of someone who agreed to it, or of nobody real.
 
 ## Licences
 
+Qwen-Image-Edit-2511, its Lightning version and the 8-bit text encoder are published under Apache 2.0.
+
 LTX-2.3 is under Lightricks' LTX-2 Community License, which sets conditions on commercial use by larger companies.
 Its text encoder is Google's Gemma 3, under the Gemma Terms of Use. Setup takes it from Unsloth's copy, whose
 weights have the same checksums as Google's, because Google's own repo needs an approved account.
@@ -116,7 +137,8 @@ time: switching tools unloads one model and loads the other, so do all of one ki
 
 The server runs the handler in `docker/modal-<tool>/app.py`, so both paths behave the same. `local/loaders.py`
 holds the one difference, loading models in a way that fits 16GB. Upscaling works in tiles for the same reason,
-and LTX keeps its layers in RAM and sends them to the card one at a time.
+LTX keeps its layers in RAM and sends them to the card one at a time, and the Qwen editor does so with the half
+that does not fit (`local/fp8.py`).
 
 Stem extraction needs ACE-Step's base model, which is not installed: `--extract` says so and stops.
 

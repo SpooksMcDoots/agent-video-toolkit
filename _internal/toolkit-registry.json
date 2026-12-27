@@ -529,7 +529,7 @@
       "status": "stable",
       "category": "image-editing",
       "backend": "qwen-image-edit-2511 (default) / qwen-image-2.1 (IMAGE_EDIT_MODEL=qwen-image-2.1 at Modal deploy time)",
-      "requires": "Modal or RunPod account",
+      "requires": "Modal or RunPod account, or an NVIDIA GPU with --cloud local (docs/local-gpu.md)",
       "presets": {
         "background": [
           "office",
@@ -840,11 +840,11 @@
     },
     "local_gpu": {
       "path": "tools/local_gpu.py",
-      "description": "Runs Qwen3-TTS, FLUX.2 klein 4B, Real-ESRGAN, ACE-Step XL turbo, LTX-2.3 distilled and SoulX-FlashHead on this PC's NVIDIA card: installs environments and weights, and keeps a localhost server for --cloud local",
+      "description": "Runs Qwen3-TTS, FLUX.2 klein 4B, Real-ESRGAN, ACE-Step XL turbo, LTX-2.3 distilled, SoulX-FlashHead and Qwen-Image-Edit-2511 on this PC's NVIDIA card: installs environments and weights, and keeps a localhost server for --cloud local",
       "usage": "uv run tools/local_gpu.py setup",
       "status": "beta",
       "category": "infrastructure",
-      "requires": "NVIDIA GPU (developed on 16GB), uv, ffmpeg, Git, ~150GB of disk; LTX also needs ~25GB of free RAM and an SSD",
+      "requires": "NVIDIA GPU (developed on 16GB), uv, ffmpeg, Git, ~185GB of disk; LTX and image editing also need 25 to 35GB of free RAM and an SSD",
       "options": {
         "commands": [
           "setup",
@@ -857,7 +857,8 @@
           "upscale",
           "music_gen",
           "ltx2",
-          "soulx"
+          "soulx",
+          "image_edit"
         ]
       },
       "envVars": [

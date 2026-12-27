@@ -16,12 +16,14 @@ APPS = {
     "music_gen": ("modal-music-gen", "MusicGen"),
     "ltx2": ("modal-ltx2", "LTX2"),
     "soulx": ("modal-soulx", "SoulXFlashHead"),
+    "image_edit": ("modal-image-edit", "ImageEditor"),
 }
 
 
 def make_runner(tool, module, cls):
     return {"qwen3_tts": _qwen3_tts, "flux2": _flux2,
-            "upscale": _upscale, "music_gen": _music_gen, "ltx2": _ltx2, "soulx": _soulx}[tool](module, cls)
+            "upscale": _upscale, "music_gen": _music_gen, "ltx2": _ltx2, "soulx": _soulx,
+            "image_edit": _image_edit}[tool](module, cls)
 
 
 def _weights(repo, index="config.json"):
@@ -304,5 +306,90 @@ def _soulx(module, cls):
         if str(result.get("error", "")).startswith("CUDA OOM"):  # the app suggests a bigger cloud GPU
             result["error"] = "Out of GPU memory. Use a smaller --size, or close games and other GPU programs."
         return result
+
+    return run
+
+
+def _image_edit(module, cls):
+    """Qwen-Image-Edit-2511 in 8-bit. Its 20GB transformer waits in RAM; the text encoder is read per edit.
+
+    The transformer has the 8-step Lightning distillation merged in, which runs without guidance:
+    a negative prompt would switch guidance on, and spoil the picture.
+    """
+    weights = Path(os.environ["LOCAL_GPU_HOME"]) / "weights" / "image_edit"
+    app = cls()
+
+    def build():
+        import math
+
+        import torch
+        from accelerate import init_empty_weights
+        from diffusers import (AutoencoderKLQwenImage, FlowMatchEulerDiscreteScheduler,
+                               QwenImageEditPlusPipeline, QwenImageTransformer2DModel)
+        from fp8 import Shelf, Streamed, fill
+        from transformers import AutoConfig, AutoProcessor, AutoTokenizer, Qwen2_5_VLForConditionalGeneration
+
+        base = weights / "base"
+        print(f"Loading {module.MODEL_ID} (8-bit)...", flush=True)
+        with init_empty_weights():
+            transformer = QwenImageTransformer2DModel.from_config(
+                QwenImageTransformer2DModel.load_config(base / "transformer"))
+            encoder = Qwen2_5_VLForConditionalGeneration._from_config(
+                AutoConfig.from_pretrained(base / "text_encoder"))
+        encoder.lm_head = torch.nn.Identity()  # only its hidden states are used
+
+        layers = [Shelf() for _ in transformer.transformer_blocks]
+        rest, words = Shelf(), Shelf(in_ram=False)
+        fill(transformer, weights / "qwen_image_edit_2511_fp8_e4m3fn_scaled_lightning_8steps_v1.0.safetensors",
+             "weight_scale",
+             lambda name: layers[int(name.split(".")[1])] if name.startswith("transformer_blocks.") else rest)
+
+        def rename(name):  # the file has the layout of older transformers releases
+            for old, new in (("model.", "model.language_model."), ("visual.", "model.visual.")):
+                if name.startswith(old):
+                    return new + name[len(old):]
+            return name
+
+        fill(encoder, weights / "split_files/text_encoders/qwen_2.5_vl_7b_fp8_scaled.safetensors", "scale_weight",
+             lambda name: None if name.startswith("lm_head") else words, rename)
+        streamed = Streamed(transformer.transformer_blocks, layers, spare_gb=5)
+
+        class Pipeline(QwenImageEditPlusPipeline):
+            _execution_device = torch.device("cuda")
+
+            def encode_prompt(self, *args, **kwargs):
+                words.load()
+                try:
+                    return super().encode_prompt(*args, **kwargs)
+                finally:
+                    words.unload()
+                    torch.cuda.empty_cache()
+
+            def prepare_latents(self, *args, **kwargs):  # the last step before the transformer starts
+                latents = super().prepare_latents(*args, **kwargs)
+                rest.load()
+                streamed.load()
+                return latents
+
+            def _unpack_latents(self, *args):  # the first step after it
+                streamed.unload()
+                return super()._unpack_latents(*args)
+
+        # The noise schedule Lightning was distilled for.
+        scheduler = FlowMatchEulerDiscreteScheduler.from_pretrained(
+            base / "scheduler", base_shift=math.log(3), max_shift=math.log(3), shift_terminal=None)
+        return Pipeline(
+            scheduler=scheduler, transformer=transformer, text_encoder=encoder,
+            vae=AutoencoderKLQwenImage.from_pretrained(base / "vae", torch_dtype=torch.bfloat16).to("cuda"),
+            tokenizer=AutoTokenizer.from_pretrained(base / "tokenizer"),
+            processor=AutoProcessor.from_pretrained(base / "processor")), streamed
+
+    def run(payload):
+        if not hasattr(app, "pipeline"):
+            app.pipeline, app.streamed = build()
+        try:
+            return app.edit({k: v for k, v in payload.items() if k != "negative_prompt"})
+        finally:
+            app.streamed.unload()  # also after an error halfway
 
     return run

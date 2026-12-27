@@ -17,6 +17,7 @@ sys.path.insert(0, str(ROOT / "tools"))
 sys.path.insert(0, str(ROOT / "local"))
 
 import cloud_gpu  # noqa: E402
+import image_edit  # noqa: E402
 import loaders  # noqa: E402
 import local_gpu  # noqa: E402
 import ltx2  # noqa: E402
@@ -97,6 +98,20 @@ class Routing(unittest.TestCase):
         upload.assert_not_called()
         self.assertEqual([base64.b64decode(sent[k]) for k in ("image_base64", "audio_base64")], [b"face", b"voice"])
         self.assertFalse({"image_url", "audio_url", "r2"} & sent.keys())
+
+    def test_image_editing_sends_three_pictures_at_most_and_warns_about_guidance(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            source, target = Path(tmp) / "in.png", Path(tmp) / "out.png"
+            image_edit.Image.new("RGB", (8, 8)).save(source)
+            reply = {"success": True, "edited_image_base64": base64.b64encode(b"new").decode()}
+            with mock.patch.object(cloud_gpu, "call_cloud_endpoint", return_value=(reply, 1)) as call, \
+                    mock.patch("builtins.print") as printed:
+                image_edit.edit_image([str(source)] * 5, "x", str(target), guidance=2.0, cloud="local",
+                                      open_result=False)
+            self.assertEqual(target.read_bytes(), b"new")
+        self.assertEqual(call.call_args.kwargs["provider"], "local")
+        self.assertEqual(len(call.call_args.kwargs["payload"]["input"]["images_base64"]), 2)
+        self.assertIn("without guidance", str(printed.call_args_list))
 
     def test_music_follows_toolkit_gpu_over_a_cloud_endpoint(self):
         env = {"TOOLKIT_GPU": "local", "MODAL_MUSIC_GEN_ENDPOINT_URL": "https://x"}
@@ -275,7 +290,7 @@ class AppReuse(unittest.TestCase):
         with mock.patch.dict(sys.modules):
             for tool in local_gpu.TOOLS:
                 module, cls = server.load_app(tool)
-                self.assertTrue(callable(getattr(cls, "upscale" if tool == "upscale" else "generate")), tool)
+                self.assertTrue(callable(getattr(cls, {"upscale": "upscale", "image_edit": "edit"}.get(tool, "generate"))), tool)
 
 
 if __name__ == "__main__":

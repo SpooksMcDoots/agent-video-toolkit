@@ -12,6 +12,7 @@ AI-powered image editing via `tools/image_edit.py`. The model depends on the dep
 | `--cloud modal` (default) | Qwen-Image-Edit-2511 | Apache-2.0, commercial OK | 8 steps, guidance 1.0 | 3 images |
 | `--cloud modal`, app deployed with `IMAGE_EDIT_MODEL=qwen-image-2.1` | **Qwen-Image-2.1** (2026-09, unified gen+edit, 7B DiT, RGBA) | Qwen Research License -- **non-commercial** ("research or evaluation purposes only") | 40 steps, guidance 1.0 (no CFG) | 10 images |
 | `--cloud runpod` | Qwen-Image-Edit-2511 + Lightning LoRA | Apache-2.0, commercial OK | 8 steps, guidance 1.0 | 3 images |
+| `--cloud local` (this PC's NVIDIA card, `docs/local-gpu.md`) | Qwen-Image-Edit-2511 + Lightning, 8-bit | Apache-2.0, commercial OK | 8 steps; `--guidance` and `--negative` do nothing | 3 images |
 
 The tool prints `Model:` and `Steps:` after each edit, so you can tell which model the Modal app
 runs and how many steps it took. Without `--steps`, each model runs its own default above.
@@ -117,7 +118,7 @@ uv run tools/image_edit.py --input person.jpg outfit.jpg shoes.jpg background.jp
 ## Tool Location
 
 `tools/image_edit.py` - CLI wrapper for the Modal (`docker/modal-image-edit/`) and RunPod
-(`docker/runpod-qwen-edit/`) endpoints
+(`docker/runpod-qwen-edit/`) endpoints, and for a local NVIDIA card
 
 ## Related Docs
 
