@@ -6,6 +6,10 @@
 
 [![GitHub release](https://img.shields.io/github/v/release/digitalsamba/agent-video-toolkit)](https://github.com/digitalsamba/agent-video-toolkit/releases) [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE) [![GitHub stars](https://img.shields.io/github/stars/digitalsamba/agent-video-toolkit?style=social)](https://github.com/digitalsamba/agent-video-toolkit/stargazers) [![YouTube: subscribe](https://img.shields.io/badge/YouTube-Subscribe-FF0000?logo=youtube&logoColor=white)](https://www.youtube.com/@agentvideotoolkit?sub_confirmation=1)
 
+> **This is a fork** of [digitalsamba/agent-video-toolkit](https://github.com/digitalsamba/agent-video-toolkit) that
+> runs the AI models on your own NVIDIA card instead of a cloud GPU. The local AI changes were written and tested by
+> [Claude Code](https://claude.com/claude-code). [Specs, timings and test results](#local-ai-on-your-own-nvidia-card).
+
 Tell your agent what video you want, and it makes the whole thing: the script, the voice, the pictures and the render. It works in [Claude Code](https://claude.ai/code), [Codex](docs/codex.md), [Kiro CLI](docs/kiro.md) and [OpenCode](docs/opencode.md), where the agent works in this folder with you. An agent with no terminal can call it as a tool instead: a brief goes in and a checked MP4 comes out ([video jobs](docs/agent-video-jobs.md), experimental).
 
 Formerly **Claude Code Video Toolkit** (`claude-code-video-toolkit`). Old links and clones still work. Created and maintained by [Conal Mullan](https://github.com/ConalMullan).
@@ -13,6 +17,74 @@ Formerly **Claude Code Video Toolkit** (`claude-code-video-toolkit`). Old links 
 - **It makes finished videos.** Sprint reviews, product demos, release notes, explainers and Shorts, from a template or from a sentence. The one below is presented by a 3D model of its author, and nobody animated it.
 - **It is mostly free, and it runs on your accounts.** Voice, images, music and video clips come from open models on your own cloud GPU account, for cents: the 90-second video about the toolkit cost $0.33, measured.
 - **It learns, and you can teach it.** When an agent works out how to do something here, the method is written into the docs in the same change, so the next agent starts from it. What you work out can go in the same way.
+
+## Local AI on Your Own NVIDIA Card
+
+Add `--cloud local` to a tool, or put `TOOLKIT_GPU=local` in `.env`, and the model runs on this PC. No cloud account is
+needed for these jobs, and prompts, scripts, pictures and recordings stay on the PC. A local job that fails is never
+retried on a cloud. Modal and RunPod still work as before.
+
+```bash
+git clone -b local-gpu https://github.com/SpooksMcDoots/agent-video-toolkit.git
+cd agent-video-toolkit
+uv sync
+uv run tools/local_gpu.py setup          # everything, about 185GB
+uv run tools/local_gpu.py setup flux2    # or one tool
+uv run tools/flux2.py --cloud local --prompt "A lighthouse at dawn" --output lighthouse.png
+```
+
+### Test PC
+
+| Part | |
+|---|---|
+| GPU | NVIDIA GeForce RTX 4060 Ti 16GB, driver 616.92 |
+| CPU | AMD Ryzen 9 5900X, 12 cores |
+| RAM | 64GB at 2133 MT/s |
+| Storage | SATA SSD for the environments and the largest models, hard disk for the others |
+| System | Windows 10 Pro (build 19045) |
+
+This is the only PC it has been tested on. Smaller cards, Linux and other NVIDIA cards are untested. Video clips and
+the Qwen image editor also need about 25GB of free RAM.
+
+### Measured results
+
+Times are with the model already loaded. Peak VRAM is for the whole PC, desktop included.
+
+| Job | Model | Time | Peak VRAM | Download |
+|---|---|---|---|---|
+| Voiceover, a short line | Qwen3-TTS | about 12s | 7.3GB | 14GB |
+| Image, 1920x1088 | FLUX.2 klein 4B | about 22s | 12.8GB | 17GB |
+| Image edit, one picture | Qwen-Image-Edit-2511 (8-bit) | about 1m05s | 12.7GB | 31GB |
+| Three pictures combined | Qwen-Image-Edit-2511 (8-bit) | about 2m25s | 13.8GB | same |
+| Upscale a 1920x1088 picture | Real-ESRGAN | about 9s | 9.3GB | 0.6GB |
+| Music, 3 minutes | ACE-Step 1.5 XL turbo | about 20s | 15.3GB | 22GB |
+| Video clip with sound, 5s at 1024x576 | LTX-2.3 distilled (8-bit) | about 2m30s | 10.6GB | 56GB |
+| Talking head, 512x288 | SoulX-FlashHead Lite | 0.6s per second of video | 7.6GB | 15GB |
+| Talking head, 768x432 | SoulX-FlashHead Pro | 13s per second of video | 10.8GB | same |
+
+The first job after a start or a switch between tools also loads the model, which takes from 15 seconds to about a
+minute and a half.
+
+### Test results
+
+| Check | Result |
+|---|---|
+| Tests for the local GPU code | 25 of 25 pass (2 of them need the card) |
+| Full Python suite, 158 test files | 142 files pass, 16 fail |
+| The same 16 files on the original, v0.33.0 | the same 101 failures, so none come from these changes |
+
+The 16 files cover the Blender and Unreal cloud jobs, the lecture and studio tools and the setup check. They were run on
+Windows, on the PC above.
+
+### Limits
+
+- `sadtalker.py`, `video_job.py` and stem extraction (`music_gen.py --extract`) still need a cloud GPU.
+- The video and image editing models are compressed, faster versions, so the same seed gives a different result than on
+  Modal. Quality has not been compared side by side.
+- Lip sync was checked on still frames only, and `chain_video.py` has not been run locally.
+- LTX-2.3 has its own licence, with conditions for larger companies.
+
+More sizes, settings and how it works: [docs/local-gpu.md](docs/local-gpu.md).
 
 ## See What It Makes
 
