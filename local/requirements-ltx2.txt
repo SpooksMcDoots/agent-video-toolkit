@@ -1,0 +1,22 @@
+# Versions follow the LTX-2.5 image in docker/modal-ltx2/app.py, which runs the same LTX-2 code line.
+# NATTEN is left out: it has no Windows build and LTX-2.3's video decoder does not use it.
+# LTX-2 itself: TOOLS in tools/local_gpu.py.
+--extra-index-url https://download.pytorch.org/whl/cu130
+torch==2.13.0+cu130
+torchvision==0.28.0+cu130
+torchaudio==2.11.0+cu130
+transformers==5.14.1
+accelerate
+safetensors
+einops
+numpy>=1.26
+scipy>=1.14
+av
+tqdm
+Pillow
+colour-science
+openimageio
+cloudpickle>=3.1
+sentencepiece
+requests
+huggingface_hub[hf_xet]

@@ -825,6 +825,8 @@ def setup_runpod(gpu_id: str = "AMPERE_24,ADA_24", verbose: bool = True) -> dict
 # --- CLI ---
 
 def main():
+    from cloud_gpu import default_provider
+
     parser = argparse.ArgumentParser(
         description="AI image generation and editing using FLUX.2 [klein] "
                     "(klein-4B by default; klein-9B if the Modal app was deployed with FLUX2_MODEL=klein-9b)",
@@ -875,8 +877,10 @@ Examples:
 
     # Cloud GPU
     cloud_group = parser.add_argument_group("Cloud GPU")
-    cloud_group.add_argument("--cloud", type=str, default="modal", choices=["runpod", "modal"],
-                             help="Cloud GPU provider (default: modal)")
+    cloud_group.add_argument("--cloud", type=str, default=default_provider(),
+                             choices=["runpod", "modal", "local"],
+                             help="GPU provider: a cloud, or local for this PC "
+                                  "(default: TOOLKIT_GPU in .env, else modal)")
     cloud_group.add_argument("--setup", action="store_true", help="Set up cloud endpoint")
     cloud_group.add_argument("--setup-gpu", type=str, default="AMPERE_24,ADA_24",
                              help="GPU type(s) for RunPod endpoint (default: AMPERE_24,ADA_24)")
@@ -896,6 +900,14 @@ Examples:
 
     # Handle --setup
     if args.setup:
+        if args.cloud == "local":
+            import local_gpu
+            try:
+                local_gpu.setup("flux2")
+            except local_gpu.LocalGpuError as e:
+                print(f"Error: {e}", file=sys.stderr)
+                sys.exit(1)
+            sys.exit(0)
         result = setup_runpod(gpu_id=args.setup_gpu, verbose=not args.json)
         if args.json:
             print(json.dumps(result, indent=2))

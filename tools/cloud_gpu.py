@@ -7,6 +7,7 @@ handles submission, polling, timeout, and cancellation for the chosen provider.
 Supported providers:
 - runpod: RunPod serverless endpoints (existing)
 - modal: Modal web endpoints (new)
+- local: this PC's own GPU (tools/local_gpu.py)
 """
 from __future__ import annotations
 
@@ -229,6 +230,18 @@ def _estimate_cost(provider: str, tool_name: str, elapsed_seconds: float,
     return (elapsed_seconds / 3600) * rate
 
 
+def configured_provider() -> str | None:
+    """TOOLKIT_GPU, the user's --cloud default for the tools that can also run locally, or None."""
+    provider = os.getenv("TOOLKIT_GPU", "").strip().lower() or None
+    if provider not in (None, "modal", "runpod", "local"):
+        raise SystemExit(f"Error: TOOLKIT_GPU must be local, modal or runpod, got {provider!r}")
+    return provider
+
+
+def default_provider() -> str:
+    return configured_provider() or "modal"
+
+
 def get_provider_config(provider: str, tool_name: str) -> dict:
     """Get configuration for a provider + tool combination.
 
@@ -249,8 +262,10 @@ def get_provider_config(provider: str, tool_name: str) -> dict:
             "token_id": os.getenv(MODAL_PROXY_ID_VAR),
             "token_secret": os.getenv(MODAL_PROXY_SECRET_VAR),
         }
+    elif provider == "local":
+        return {}
     else:
-        raise ValueError(f"Unknown provider: {provider}. Use 'runpod' or 'modal'.")
+        raise ValueError(f"Unknown provider: {provider}. Use 'runpod', 'modal' or 'local'.")
 
 
 # ---------------------------------------------------------------------------
@@ -271,7 +286,7 @@ def call_cloud_endpoint(
     """Submit a job to a cloud GPU endpoint and wait for the result.
 
     Args:
-        provider: "runpod" or "modal"
+        provider: "runpod", "modal" or "local"
         payload: The job payload ({"input": {...}} for RunPod, raw dict for Modal)
         tool_name: Config lookup key (e.g., "qwen3_tts", "flux2")
         timeout: Overall timeout in seconds
@@ -313,9 +328,14 @@ def call_cloud_endpoint(
             progress_label=progress_label,
             progress=progress,
         )
+    elif provider == "local":
+        result, elapsed = _call_local(payload, tool_name, timeout, progress_label, progress)
 
     else:
         raise ValueError(f"Unknown provider: {provider}")
+
+    if provider == "local":
+        return result, elapsed  # nothing was spent, so no receipt
 
     if elapsed > 0 and not result.get("error"):
         cost = _estimate_cost(provider, tool_name, elapsed, result.get("model"))
@@ -326,6 +346,30 @@ def call_cloud_endpoint(
                            level="dim")
 
     return result, elapsed
+
+
+# ---------------------------------------------------------------------------
+# Local implementation
+# ---------------------------------------------------------------------------
+
+def _call_local(payload: dict, tool_name: str, timeout: int, progress_label: str,
+                progress: ProgressReporter | None) -> tuple[dict, float]:
+    """Run the job on this PC. Never falls back to a cloud provider."""
+    import local_gpu
+
+    start = time.time()
+    label = f"{progress_label} on the local GPU..."
+    if progress:
+        progress.event("submit", label, level="info")
+        with progress.heartbeat("waiting", label + " ({elapsed:.0f}s)"):
+            result = local_gpu.call(tool_name, payload.get("input", payload), timeout)
+        elapsed = time.time() - start
+        if result.get("error"):
+            progress.event("error", result["error"], level="error")
+        else:
+            progress.event("complete", f"Completed in {elapsed:.1f}s", pct=100, level="success")
+        return result, elapsed
+    return local_gpu.call(tool_name, payload.get("input", payload), timeout), time.time() - start
 
 
 # ---------------------------------------------------------------------------

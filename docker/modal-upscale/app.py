@@ -141,8 +141,9 @@ class Upscaler:
         import requests as req
 
         image_url = request.get("image_url")
-        if not image_url:
-            return {"error": "Missing required 'image_url'"}
+        image_base64 = request.get("image_base64")
+        if not image_url and not image_base64:
+            return {"error": "Missing required 'image_url' or 'image_base64'"}
 
         scale = request.get("scale", 4)
         model = request.get("model", "general")
@@ -161,18 +162,23 @@ class Upscaler:
         start_time = time.time()
 
         try:
-            # Download image
-            print(f"Downloading image from {image_url[:80]}...")
-            resp = req.get(image_url, stream=True, timeout=300)
-            resp.raise_for_status()
+            if image_base64:
+                import base64
+                input_path = str(work_dir / "input")  # cv2 goes by content, not extension
+                Path(input_path).write_bytes(base64.b64decode(image_base64))
+            else:
+                # Download image
+                print(f"Downloading image from {image_url[:80]}...")
+                resp = req.get(image_url, stream=True, timeout=300)
+                resp.raise_for_status()
 
-            url_path = image_url.split("?")[0]
-            input_ext = Path(url_path).suffix.lower() or ".png"
-            input_path = str(work_dir / f"input{input_ext}")
+                url_path = image_url.split("?")[0]
+                input_ext = Path(url_path).suffix.lower() or ".png"
+                input_path = str(work_dir / f"input{input_ext}")
 
-            with open(input_path, "wb") as f:
-                for chunk in resp.iter_content(chunk_size=8192):
-                    f.write(chunk)
+                with open(input_path, "wb") as f:
+                    for chunk in resp.iter_content(chunk_size=8192):
+                        f.write(chunk)
 
             # Read image
             img = cv2.imread(input_path, cv2.IMREAD_UNCHANGED)

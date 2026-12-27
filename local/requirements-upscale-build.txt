@@ -1,0 +1,9 @@
+# Installed before requirements-upscale.txt: basicsr's setup.py imports torch.
+# Pins follow docker/modal-upscale/app.py, with CUDA wheels for Windows.
+--extra-index-url https://download.pytorch.org/whl/cu121
+setuptools<70
+wheel
+cython
+numpy>=1.24.0,<2.0
+torch==2.1.2+cu121
+torchvision==0.16.2+cu121

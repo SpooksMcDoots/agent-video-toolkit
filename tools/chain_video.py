@@ -52,6 +52,10 @@ import subprocess
 import sys
 import time
 
+from dotenv import load_dotenv
+
+load_dotenv()
+
 TOOLKIT_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 
@@ -127,6 +131,8 @@ def generate_scene(input_image, prompt, output_path, cloud, extra_args, use_prog
 
 
 def main():
+    from cloud_gpu import default_provider
+
     parser = argparse.ArgumentParser(description="Chain LTX-2 video clips with visual continuity")
     parser.add_argument("--scenes-dir", help="Directory of numbered scene images")
     parser.add_argument("--first-clip", help="Start chaining from this existing video clip")
@@ -135,7 +141,9 @@ def main():
     parser.add_argument("--prompts-file", help="JSON file with per-scene prompts: {\"1\": \"prompt\", ...}")
     parser.add_argument("--start", type=int, default=1, help="First scene number (default: 1)")
     parser.add_argument("--end", type=int, default=30, help="Last scene number (default: 30)")
-    parser.add_argument("--cloud", default="modal", help="Cloud provider (default: modal)")
+    parser.add_argument("--cloud", default="local" if default_provider() == "local" else "modal",
+                        choices=["modal", "local"],
+                        help="GPU provider (default: local if TOOLKIT_GPU in .env says so, else modal)")
     parser.add_argument("--prefix", default="chain", help="Output filename prefix (default: chain)")
     parser.add_argument("--progress", choices=["json", "human"], default="human", help="Progress output format")
 

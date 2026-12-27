@@ -4,7 +4,7 @@ Cloud GPU providers, which image generator to use, image editing, upscaling and 
 
 ## Cloud GPU Providers
 
-Most cloud GPU tools run on Modal or RunPod: pass `--cloud modal` or `--cloud runpod`. Qwen3-TTS, FLUX.2, image editing and SadTalker use Modal unless told otherwise. `soulx`, `ltx2` and `ltx_extend` are Modal only. `upscale.py` and `dewatermark.py` have no default, so name the provider. Modal has the faster cold starts.
+Most cloud GPU tools run on Modal or RunPod: pass `--cloud modal` or `--cloud runpod`. Qwen3-TTS, FLUX.2, image editing and SadTalker use Modal unless told otherwise. `soulx`, `ltx2` and `ltx_extend` run on Modal or on your own card. `upscale.py` and `dewatermark.py` have no default, so name the provider. To use your own NVIDIA card: [local-gpu.md](local-gpu.md). Modal has the faster cold starts.
 
 ```bash
 # --- RunPod setup (automated, one-time per tool) ---

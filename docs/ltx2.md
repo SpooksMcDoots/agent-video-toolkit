@@ -22,6 +22,8 @@ uv run tools/ltx2.py --prompt "A rocket launch" --quality fast
 
 ## Setup
 
+To run LTX-2.3 on your own NVIDIA card instead, see [local-gpu.md](local-gpu.md).
+
 LTX-2 runs on Modal cloud GPU (A100-80GB). Setup takes about 15 minutes — most of that is baking ~80GB of model weights into the container image so future cold starts are fast.
 
 ### Prerequisites

@@ -29,14 +29,18 @@ Usage:
     # A/B against an existing SadTalker render of the same inputs
     uv run tools/soulx.py -i p.png -a vo.mp3 -o new.mp4 --compare old.mp4
 
-Setup:
+Setup, on this PC's own NVIDIA card (docs/local-gpu.md):
+    uv run tools/local_gpu.py setup soulx
+    uv run tools/soulx.py --cloud local -i p.png -a vo.mp3 -o talking.mp4
+
+Setup, on Modal:
     uv sync --extra modal && uv run modal setup
     uv run modal run docker/modal-soulx/app.py::populate_weights   # one-off, 14.7GB
     uv run modal deploy docker/modal-soulx/app.py
     # then add the printed URL to .env:
     MODAL_SOULX_ENDPOINT_URL=https://....modal.run
 
-Cost:
+Cost on Modal:
     Measured ~$0.0024 per second of output on A10G (~7.9x realtime steady
     state), against SadTalker's ~$0.0014. The first call into a cold container
     also pays ~600s of torch.compile, which is per-resolution -- so a batch of
@@ -53,6 +57,10 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
+from dotenv import load_dotenv
+
+load_dotenv()
+
 from file_transfer import (
     upload_to_storage, download_from_r2, r2_cleanup,
     download_from_url, get_r2_payload_config,
@@ -158,10 +166,10 @@ def process_with_cloud(
     progress=None,
     model: str = "pro",
 ) -> dict:
-    """Generate a talking head via the SoulX-FlashHead cloud endpoint."""
+    """Generate a talking head via the SoulX-FlashHead endpoint, in the cloud or on this PC."""
     with r2_cleanup() as r2_keys_to_cleanup:
         if verbose:
-            print(f"Cloud provider: {cloud}, model: {model}", file=sys.stderr)
+            print(f"GPU provider: {cloud}, model: {model}", file=sys.stderr)
 
         if model not in GRID:
             return {"error": f"model must be 'pro' or 'lite', got {model!r}"}
@@ -173,6 +181,8 @@ def process_with_cloud(
         audio_duration = get_audio_duration(audio_path)
         if timeout <= 0:
             timeout = calculate_timeout(audio_duration) if audio_duration else 2400
+            if cloud == "local":
+                timeout *= 5  # a desktop card needs about 55s per second of video at 1280x720
 
         if verbose and audio_duration:
             per_chunk = FRAMES_PER_CHUNK[model]
@@ -180,22 +190,21 @@ def process_with_cloud(
             print(f"Audio: {audio_duration:.1f}s -> ~{chunks} chunk"
                   f"{'s' if chunks > 1 else ''}, timeout {timeout}s", file=sys.stderr)
 
-        image_url, image_r2_key = upload_to_storage(image_path, "soulx/input")
-        if not image_url:
-            return {"error": "Failed to upload image"}
-        if image_r2_key:
-            r2_keys_to_cleanup.append(image_r2_key)
-
-        audio_url, audio_r2_key = upload_to_storage(audio_path, "soulx/input")
-        if not audio_url:
-            return {"error": "Failed to upload audio"}
-        if audio_r2_key:
-            r2_keys_to_cleanup.append(audio_r2_key)
+        inputs = {}
+        for name, path in (("image", image_path), ("audio", audio_path)):
+            if cloud == "local":  # the face and the voice stay on this PC
+                inputs[f"{name}_base64"] = base64.b64encode(Path(path).read_bytes()).decode()
+                continue
+            url, r2_key = upload_to_storage(path, "soulx/input")
+            if not url:
+                return {"error": f"Failed to upload {name}"}
+            if r2_key:
+                r2_keys_to_cleanup.append(r2_key)
+            inputs[f"{name}_url"] = url
 
         payload = {
             "input": {
-                "image_url": image_url,
-                "audio_url": audio_url,
+                **inputs,
                 "seed": seed,
                 "use_face_crop": use_face_crop,
                 "model": model,
@@ -207,10 +216,10 @@ def process_with_cloud(
         else:
             payload["input"]["size"] = size
 
-        r2_payload = get_r2_payload_config()
+        r2_payload = None if cloud == "local" else get_r2_payload_config()
         if r2_payload:
             payload["input"]["r2"] = r2_payload
-        else:
+        elif cloud != "local":
             print("Warning: R2 not configured. Video will be returned as base64.",
                   file=sys.stderr)
 
@@ -286,6 +295,8 @@ def process_with_cloud(
 
 
 def main():
+    from cloud_gpu import default_provider
+
     parser = argparse.ArgumentParser(
         description="Generate talking head videos with SoulX-FlashHead",
         formatter_class=argparse.RawDescriptionHelpFormatter,
@@ -327,8 +338,10 @@ def main():
     out_group.add_argument("--json", action="store_true", help="Output result as JSON")
     out_group.add_argument("--quiet", "-q", action="store_true",
                            help="Suppress progress output")
-    out_group.add_argument("--cloud", default="modal", choices=["modal"],
-                           help="Cloud provider (Modal only)")
+    out_group.add_argument("--cloud", choices=["modal", "local"],
+                           default="local" if default_provider() == "local" else "modal",
+                           help="GPU provider: modal, or local for this PC "
+                                "(default: local if TOOLKIT_GPU in .env says so, else modal)")
 
     args = parser.parse_args()
     verbose = not args.quiet

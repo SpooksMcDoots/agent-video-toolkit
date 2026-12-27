@@ -1,0 +1,8 @@
+# Pins follow docker/modal-qwen3-tts/app.py, except torch: 2.6.0 is shared with flux2,
+# so uv stores it once. PyPI's Windows torch is CPU-only, hence the CUDA index.
+--extra-index-url https://download.pytorch.org/whl/cu124
+torch==2.6.0+cu124
+torchaudio==2.6.0+cu124
+qwen-tts==0.1.1
+soundfile
+requests

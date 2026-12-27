@@ -1,0 +1,13 @@
+# Pins follow docker/modal-flux2/app.py.
+--extra-index-url https://download.pytorch.org/whl/cu124
+torch==2.6.0+cu124
+torchvision==0.21.0+cu124
+diffusers==0.41.0
+transformers==5.17.0
+huggingface_hub>=1.32.0,<2.0
+accelerate>=1.1.0
+safetensors>=0.8.0
+sentencepiece
+protobuf
+Pillow
+requests

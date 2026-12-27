@@ -651,13 +651,14 @@
       "status": "beta",
       "category": "video-generation",
       "backend": "soulx-flashhead-1.3b-pro | soulx-flashhead-1.3b-lite",
-      "requires": "Modal account",
+      "requires": "Modal account, or an NVIDIA GPU with --cloud local (docs/local-gpu.md)",
       "options": {
         "model": "pro (default) or lite. Lite is for drafts only (tested on ~2.6s clips; long-take drift unmeasured): ~8x faster per chunk, no torch.compile, unloaded before any Pro render",
         "size": "target long edge, default 768; aspect ratio follows the input image",
         "width/height": "exact dimensions instead of size; multiples of 16 (Pro) or 32 (Lite, so 768x432 is illegal; 512x288 / 1024x576 are exact 16:9)",
         "seed": true,
         "faceCrop": "upstream face detect+crop, square-only so it discards a 16:9 framing, default off",
+        "cloud": "modal or local (default: local if TOOLKIT_GPU=local, else modal)",
         "compare": "also write a labelled side-by-side against an existing render",
         "fps": 25
       },
@@ -837,6 +838,38 @@
       "created": "2026-10-12",
       "updated": "2026-12-04"
     },
+    "local_gpu": {
+      "path": "tools/local_gpu.py",
+      "description": "Runs Qwen3-TTS, FLUX.2 klein 4B, Real-ESRGAN, ACE-Step XL turbo, LTX-2.3 distilled and SoulX-FlashHead on this PC's NVIDIA card: installs environments and weights, and keeps a localhost server for --cloud local",
+      "usage": "uv run tools/local_gpu.py setup",
+      "status": "beta",
+      "category": "infrastructure",
+      "requires": "NVIDIA GPU (developed on 16GB), uv, ffmpeg, Git, ~150GB of disk; LTX also needs ~25GB of free RAM and an SSD",
+      "options": {
+        "commands": [
+          "setup",
+          "status",
+          "stop"
+        ],
+        "tools": [
+          "qwen3_tts",
+          "flux2",
+          "upscale",
+          "music_gen",
+          "ltx2",
+          "soulx"
+        ]
+      },
+      "envVars": [
+        "TOOLKIT_GPU",
+        "LOCAL_GPU_HOME",
+        "LOCAL_GPU_IDLE_MINUTES",
+        "HF_HOME"
+      ],
+      "docs": "docs/local-gpu.md",
+      "created": "2026-12-27",
+      "updated": "2026-12-27"
+    },
     "flux2": {
       "path": "tools/flux2.py",
       "description": "AI image generation and editing using FLUX.2 Klein (4B by default, Apache-2.0; 9B as a non-commercial Modal opt-in) - text-to-image, image editing, and scene presets",
@@ -927,7 +960,7 @@
       "status": "beta",
       "category": "video-generation",
       "backend": "ltx-2.3-22b (default) / ltx-2.5-22b (LTX2_VERSION=2.5 at Modal deploy time)",
-      "requires": "Modal account, huggingface-token Modal secret whose account can download the gated weights: Google's Gemma 3 text encoder for 2.3 (approved by hand), Lightricks/LTX-2.5 for the opt-in (accept its terms)",
+      "requires": "--cloud local: an NVIDIA GPU (docs/local-gpu.md). Otherwise a Modal account, huggingface-token Modal secret whose account can download the gated weights: Google's Gemma 3 text encoder for 2.3 (approved by hand), Lightricks/LTX-2.5 for the opt-in (accept its terms)",
       "options": {
         "modes": [
           "text-to-video",
@@ -969,7 +1002,7 @@
       "usage": "uv run tools/ltx_extend.py --input clip.mp4 --at 4.8 --times 2 --prompt \"...\" --output clip-long.mp4",
       "status": "beta",
       "category": "video-generation",
-      "requires": "ltx2.py on Modal (each extension is one LTX clip, ~$0.08)",
+      "requires": "ltx2.py on Modal (each extension is one LTX clip, ~$0.08) or on this PC (--cloud local)",
       "created": "2026-11-07",
       "updated": "2026-11-07"
     },
@@ -989,7 +1022,7 @@
       "status": "beta",
       "category": "video-generation",
       "backend": "ltx-2.3-22b, or ltx-2.5-22b on an LTX2_VERSION=2.5 deployment (via ltx2.py)",
-      "requires": "Modal account (same as ltx2)",
+      "requires": "Same as ltx2: a Modal account, or --cloud local",
       "options": {
         "inputModes": [
           "scenes-dir (numbered images)",

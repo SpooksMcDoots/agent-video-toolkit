@@ -1,0 +1,27 @@
+# torch is what ACE-Step v0.1.8 pins for Windows; its Linux torch (used on Modal) saves audio
+# through torchcodec, which needs FFmpeg DLLs that most Windows builds lack.
+# The rest follows docker/modal-music-gen/app.py. ACE-Step itself: TOOLS in tools/local_gpu.py.
+--extra-index-url https://download.pytorch.org/whl/cu128
+torch==2.7.1+cu128
+torchaudio==2.7.1+cu128
+torchvision==0.22.1+cu128
+transformers==4.57.6
+diffusers==0.37.1
+accelerate==1.12.0
+safetensors==0.7.0
+soundfile==0.13.1
+einops==0.8.2
+numpy==2.3.5
+scipy==1.17.0
+vector-quantize-pytorch==1.27.20
+numba==0.63.1
+toml==0.10.2
+loguru==0.7.3
+peft==0.18.1
+diskcache==5.6.3
+pytorch-wavelets==1.3.0
+PyWavelets==1.9.0
+xxhash==3.6.0
+requests
+huggingface_hub==0.36.0
+setuptools<72

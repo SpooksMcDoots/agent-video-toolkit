@@ -64,7 +64,7 @@ uv run tools/soulx.py -i p.png -a vo.mp3 -o new.mp4 --compare old.mp4
 | Motion | head + light expression | head, shoulders, natural expression | head, shoulders, natural expression |
 | Cost per second of output | ~$0.0014 | **~$0.0004** | ~$0.0024 |
 | Speed | near realtime | 0.5x realtime at 512x288, 1.2x at 640x640, no compile | ~7.9x realtime, plus a one-off compile |
-| Provider | RunPod or Modal | Modal | Modal |
+| Provider | RunPod or Modal | Modal or local | Modal or local |
 
 **Use Pro** for anything a viewer actually watches: a narrator large in frame,
 a held shot, a finished video.
@@ -291,7 +291,7 @@ uv run modal deploy docker/modal-soulx/app.py
 # MODAL_PROXY_TOKEN_SECRET in .env ("Proxy token" in docs/modal-setup.md).
 ```
 
-Modal-only. There is no RunPod path.
+There is no RunPod path. To run it on your own NVIDIA card instead, see [local-gpu.md](local-gpu.md#talking-heads).
 
 ### Weight storage
 
@@ -380,6 +380,9 @@ Leave it off.
 - **Lite over a long take.** Tested on 2.6s clips only, so it is three chunks
   deep. The 97%-at-70s drift result is for Pro. Lite is a separately distilled
   checkpoint and has not been measured for drift. Keep it to drafts until it is.
+  One 41s take at 512x288 on a local RTX 4060 Ti (2026-12-27, one subject) kept the same face
+  throughout. Its sharpness fell to 67-83% of frame zero in the first seconds and then stayed
+  level. Some mouth shapes were exaggerated.
 - **Lite quality against Pro.** Judged by contact sheet on one subject at
   640x640 and one 16:9 crop at 512x288. Identity held, there were no grid
   artifacts, and lip motion was visible. No side-by-side review by a person yet.

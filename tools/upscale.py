@@ -28,6 +28,7 @@ Models:
 from __future__ import annotations
 
 import argparse
+import base64
 import json
 import os
 import shutil
@@ -64,12 +65,15 @@ def process_with_cloud(
     """Process image using cloud GPU endpoint."""
     with r2_cleanup() as r2_keys_to_cleanup:
         if verbose:
-            print(f"Cloud provider: {cloud}", file=sys.stderr)
+            print(f"GPU provider: {cloud}", file=sys.stderr)
 
         # Upload image
-        image_url, image_r2_key = upload_to_storage(input_path, "upscale/input")
-        if not image_url:
-            return {"error": "Failed to upload image"}
+        if cloud == "local":  # the picture stays on this PC
+            image_url = image_r2_key = None
+        else:
+            image_url, image_r2_key = upload_to_storage(input_path, "upscale/input")
+            if not image_url:
+                return {"error": "Failed to upload image"}
         if image_r2_key:
             r2_keys_to_cleanup.append(image_r2_key)
 
@@ -87,6 +91,10 @@ def process_with_cloud(
                 "output_format": output_format,
             }
         }
+
+        if cloud == "local":
+            del payload["input"]["image_url"]
+            payload["input"]["image_base64"] = base64.b64encode(Path(input_path).read_bytes()).decode()
 
         r2_payload = get_r2_payload_config()
         if r2_payload:
@@ -131,8 +139,14 @@ def process_with_cloud(
             if downloaded and output_r2_key:
                 r2_keys_to_cleanup.append(output_r2_key)
 
+        # Without R2 the endpoint returns the picture inline. Popped, so it stays out of --json.
+        output_base64 = result.pop("image_base64", None) if isinstance(result, dict) else None
+        if not downloaded and output_base64:
+            Path(output_path).write_bytes(base64.b64decode(output_base64))
+            downloaded = True
+
         if not downloaded:
-            return {"error": f"No output_url or r2_key in result: {result}"}
+            return {"error": f"No output_url, r2_key or image_base64 in result: {result}"}
 
         return {
             "success": True,
@@ -515,8 +529,8 @@ Examples:
         "--cloud",
         type=str,
         default=None,
-        choices=["runpod", "modal"],
-        help="Cloud GPU provider (default: runpod)",
+        choices=["runpod", "modal", "local"],
+        help="GPU provider: a cloud, or local for this PC (default: TOOLKIT_GPU in .env; required without it)",
     )
     parser.add_argument(
         "--runpod",
@@ -578,8 +592,20 @@ def main():
         if not args.cloud:
             args.cloud = "runpod"
 
+    if not args.cloud:
+        from cloud_gpu import configured_provider
+        args.cloud = configured_provider()
+
     # Handle --setup
     if args.setup:
+        if args.cloud == "local":
+            import local_gpu
+            try:
+                local_gpu.setup("upscale")
+            except local_gpu.LocalGpuError as e:
+                print(f"Error: {e}", file=sys.stderr)
+                sys.exit(1)
+            sys.exit(0)
         result = setup_runpod(gpu_id=args.setup_gpu, verbose=verbose)
         if args.json:
             print(json.dumps(result, indent=2))
@@ -652,7 +678,7 @@ def main():
         return
 
     # No cloud provider specified
-    print("Error: Specify --cloud runpod or --cloud modal for cloud processing.", file=sys.stderr)
+    print("Error: Specify --cloud local, --cloud modal or --cloud runpod.", file=sys.stderr)
     print("       Or run --setup first to configure a RunPod endpoint.", file=sys.stderr)
     sys.exit(1)
 

@@ -6,7 +6,8 @@ description: AI video generation with LTX-2.3 22B — text-to-video, image-to-vi
 # LTX-2.3 Video Generation
 
 Generate ~5 second video clips from text prompts or images using the LTX-2.3 22B DiT model.
-Runs on Modal (A100-80GB). Requires `MODAL_LTX2_ENDPOINT_URL` in `.env`.
+Runs on Modal (A100-80GB), which requires `MODAL_LTX2_ENDPOINT_URL` in `.env`, or on the user's own NVIDIA card with
+`--cloud local` (`docs/local-gpu.md`). Locally `--steps`, `--quality` and `--negative-prompt` do nothing.
 LTX-2.5 is a deploy-time opt-in on the same endpoint; see [LTX-2.5 (opt-in)](#ltx-25-opt-in).
 
 ## Quick Reference

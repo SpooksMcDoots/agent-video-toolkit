@@ -281,8 +281,11 @@ def encode_audio(path: str) -> str:
 # --- Generation functions (Modal/RunPod) ---
 
 def default_cloud(env=None) -> Optional[str]:
-    """The cloud to use when --cloud is not given: a self-hosted endpoint that is set up, or None."""
+    """What to use when --cloud is not given: TOOLKIT_GPU, else an endpoint that is set up, or None."""
     env = os.environ if env is None else env
+    if env.get("TOOLKIT_GPU"):
+        from cloud_gpu import default_provider
+        return default_provider()
     if env.get("MODAL_MUSIC_GEN_ENDPOINT_URL"):
         return "modal"
     if env.get("RUNPOD_ACESTEP_ENDPOINT_ID") and env.get("RUNPOD_API_KEY"):
@@ -291,7 +294,8 @@ def default_cloud(env=None) -> Optional[str]:
 
 
 NO_ENDPOINT = ("No music endpoint is set up. Deploy one on Modal with `uv run tools/modal_setup.py music_gen` "
-               "(about $0.01-0.03 a take), or on RunPod with `uv run tools/music_gen.py --setup`.")
+               "(about $0.01-0.03 a take), or on RunPod with `uv run tools/music_gen.py --setup`. "
+               "To use your own NVIDIA card: `uv run tools/local_gpu.py setup music_gen`, then --cloud local.")
 
 
 def take_paths(output_path: str, variations: int) -> list[str]:
@@ -956,8 +960,9 @@ Examples:
     # Cloud provider
     cloud_group = parser.add_argument_group("Cloud")
     cloud_group.add_argument("--cloud", type=str, default=None,
-                             choices=["modal", "runpod"],
-                             help="Cloud provider (default: modal when its endpoint is in .env, then runpod)")
+                             choices=["modal", "runpod", "local"],
+                             help="GPU provider: a cloud, or local for this PC (default: TOOLKIT_GPU in .env, "
+                                  "else modal when its endpoint is in .env, then runpod)")
 
     # Setup
     setup_group = parser.add_argument_group("Setup")
@@ -988,6 +993,17 @@ Examples:
 
     # Handle --setup
     if args.setup:
+        if args.cloud is None:
+            from cloud_gpu import configured_provider
+            args.cloud = configured_provider()
+        if args.cloud == "local":
+            import local_gpu
+            try:
+                local_gpu.setup("music_gen")
+            except local_gpu.LocalGpuError as e:
+                print(f"Error: {e}", file=sys.stderr)
+                sys.exit(1)
+            sys.exit(0)
         result = setup_runpod(gpu_id=args.setup_gpu, verbose=not args.json)
         if args.json:
             print(json.dumps(result, indent=2))

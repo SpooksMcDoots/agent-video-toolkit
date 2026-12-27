@@ -6,7 +6,7 @@ An LTX clip is ~5 s; a shot is often longer. Holding the last frame reads as a p
 and forth (a ping-pong) reads as a loop. This continues the motion instead: it takes the frame at --at (the
 clip's last good frame, before any late cut to a stranger or smear), runs ltx2.py image-to-video from it, and
 joins the original up to that frame with the new clip, with a short cross-fade at the seam. Repeat with --times
-for longer shots. Each extension costs one LTX clip (~$0.08 on Modal).
+for longer shots. Each extension costs one LTX clip (~$0.08 on Modal, nothing with --cloud local).
 
 Examples:
   # one extension from 4.8 s: a ~10 s clip
@@ -27,6 +27,10 @@ import sys
 import hashlib
 import shutil
 from pathlib import Path
+
+from dotenv import load_dotenv
+
+load_dotenv()
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -76,6 +80,8 @@ def join(src: Path, at: float, cont: Path, out: Path, crossfade: float, info: di
 
 
 def main() -> int:
+    from cloud_gpu import default_provider
+
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--input", required=True, type=Path, help="the LTX clip to extend")
     p.add_argument("--at", type=float, help="seconds: continue from this frame (default: the clip's last frame)")
@@ -84,7 +90,8 @@ def main() -> int:
     p.add_argument("--frames", type=int, default=121, help="frames per continuation (LTX: 8n+1, default 121)")
     p.add_argument("--seed", type=int, default=5)
     p.add_argument("--crossfade", type=float, default=0.12, help="seconds of cross-fade at each seam")
-    p.add_argument("--cloud", default="modal", choices=["modal"])
+    p.add_argument("--cloud", default="local" if default_provider() == "local" else "modal",
+                   choices=["modal", "local"], help="default: local if TOOLKIT_GPU in .env says so, else modal")
     p.add_argument("--output", required=True, type=Path)
     a = p.parse_args()
 

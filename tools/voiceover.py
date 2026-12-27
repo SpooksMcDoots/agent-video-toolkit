@@ -141,6 +141,8 @@ def _get_elevenlabs_imports():
 
 
 def parse_args():
+    from cloud_gpu import default_provider
+
     parser = argparse.ArgumentParser(
         description="Generate voiceover using ElevenLabs or Qwen3-TTS",
         formatter_class=UrlSafeHelpFormatter,
@@ -302,9 +304,10 @@ Examples:
     parser.add_argument(
         "--cloud",
         type=str,
-        default="modal",
-        choices=["runpod", "modal"],
-        help="Cloud GPU provider for Qwen3-TTS (default: modal)",
+        default=default_provider(),
+        choices=["runpod", "modal", "local"],
+        help="GPU provider for Qwen3-TTS: a cloud, or local for this PC "
+             "(default: TOOLKIT_GPU in .env, else modal)",
     )
 
     # Brand integration

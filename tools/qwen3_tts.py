@@ -209,9 +209,14 @@ def generate_audio(
             if not ref_text:
                 return {"success": False, "error": "ref_text is required for voice cloning"}
 
-            ref_audio_url, ref_r2_key = upload_to_storage(ref_audio, "qwen3-tts/input")
             ref_audio_b64 = None
-            if not ref_audio_url:
+            if cloud == "local":
+                # The recording stays on this PC: hand it to the local server directly
+                ref_audio_url = ref_r2_key = None
+                ref_audio_b64 = base64.b64encode(Path(ref_audio).read_bytes()).decode()
+            else:
+                ref_audio_url, ref_r2_key = upload_to_storage(ref_audio, "qwen3-tts/input")
+            if not ref_audio_url and ref_audio_b64 is None:
                 # Free upload hosts are down or R2 is not set up: send the (small) sample inline
                 if Path(ref_audio).stat().st_size > 3_000_000:
                     return {"success": False, "error": "Failed to upload reference audio"}
@@ -228,7 +233,7 @@ def generate_audio(
                 )
 
         if verbose:
-            print(f"Cloud provider: {cloud}", file=sys.stderr)
+            print(f"GPU provider: {cloud}", file=sys.stderr)
             if mode == "clone":
                 print(f"Mode: voice clone ({len(texts)} utterance{'s' if len(texts) > 1 else ''}, shared prompt)", file=sys.stderr)
             elif mode == "voice_design":
@@ -753,6 +758,8 @@ def setup_modal(verbose: bool = True) -> dict:
 
 
 def parse_args():
+    from cloud_gpu import default_provider
+
     parser = argparse.ArgumentParser(
         description="Generate speech using Qwen3-TTS (via cloud GPU)",
         formatter_class=argparse.RawDescriptionHelpFormatter,
@@ -878,9 +885,9 @@ Examples:
     parser.add_argument(
         "--cloud",
         type=str,
-        default="modal",
-        choices=["runpod", "modal"],
-        help="Cloud GPU provider (default: modal)",
+        default=default_provider(),
+        choices=["runpod", "modal", "local"],
+        help="GPU provider: a cloud, or local for this PC (default: TOOLKIT_GPU in .env, else modal)",
     )
     parser.add_argument(
         "--timeout",
@@ -976,6 +983,14 @@ def main():
 
     # Handle --setup
     if args.setup:
+        if args.cloud == "local":
+            import local_gpu
+            try:
+                local_gpu.setup("qwen3_tts")
+            except local_gpu.LocalGpuError as e:
+                print(f"Error: {e}", file=sys.stderr)
+                sys.exit(1)
+            sys.exit(0)
         if args.cloud == "modal":
             result = setup_modal(verbose=verbose)
         else:

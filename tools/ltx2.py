@@ -2,7 +2,8 @@
 """
 AI video generation using LTX-2 (22B DiT model).
 
-Generates ~5 second video clips from text prompts or images via Modal cloud GPU.
+Generates ~5 second video clips from text prompts or images, on a Modal cloud GPU or
+on this PC's own NVIDIA card (--cloud local, see docs/local-gpu.md).
 Supports text-to-video and image-to-video with joint audio generation.
 
 The Modal app runs LTX-2.3 by default, or LTX-2.5 if it was deployed with
@@ -137,6 +138,9 @@ def generate_video(
 
     duration = num_frames / fps
 
+    if cloud == "local" and (steps is not None or quality != "standard" or (negative_prompt and not lora)):
+        log("The local model has a fixed schedule: --steps, --quality and --negative-prompt do nothing", "warn")
+
     log(f"Prompt: {prompt}", "info")
     log(f"Size: {width}x{height}, {num_frames} frames @ {fps}fps ({duration:.1f}s)", "dim")
     if input_path:
@@ -224,6 +228,8 @@ def generate_video(
 
 
 def main():
+    from cloud_gpu import default_provider
+
     parser = argparse.ArgumentParser(
         description="AI video generation using LTX-2 (22B DiT model).\n"
                     "The Modal app runs LTX-2.3 by default, or LTX-2.5 if it was\n"
@@ -282,8 +288,10 @@ Examples:
 
     # Cloud GPU
     cloud_group = parser.add_argument_group("Cloud GPU")
-    cloud_group.add_argument("--cloud", type=str, default="modal", choices=["modal"],
-                             help="Cloud GPU provider (default: modal)")
+    cloud_group.add_argument("--cloud", type=str, choices=["modal", "local"],
+                             default="local" if default_provider() == "local" else "modal",
+                             help="GPU provider: modal, or local for this PC "
+                                  "(default: local if TOOLKIT_GPU in .env says so, else modal)")
 
     args = parser.parse_args()
 

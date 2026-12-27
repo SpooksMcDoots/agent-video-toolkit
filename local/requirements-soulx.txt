@@ -1,0 +1,30 @@
+# Pins and floors follow docker/modal-soulx/app.py. torch is the build music_gen uses, so uv
+# stores it once. SoulX itself is not a package: "source" in TOOLS, tools/local_gpu.py.
+--extra-index-url https://download.pytorch.org/whl/cu128
+torch==2.7.1+cu128
+torchvision==0.22.1+cu128
+transformers==4.57.3
+tokenizers>=0.20.3
+diffusers==0.37.1
+accelerate==1.12.0
+safetensors>=0.4.3
+huggingface_hub==0.36.0
+numpy>=1.26.4,<2
+# The newest that takes numpy 1, which mediapipe needs.
+opencv-python-headless==4.11.0.86
+scikit-image>=0.24.0
+imageio>=2.34.0
+imageio-ffmpeg>=0.5.1
+librosa>=0.10.2
+pyloudnorm>=0.1.1
+easydict>=1.13
+ftfy>=6.2.0
+tqdm>=4.66.0
+loguru>=0.7.2
+Pillow>=10.3.0
+einops==0.8.2
+PyYAML
+xfuser==0.4.5
+# --face-crop calls mp.solutions, which later releases dropped.
+mediapipe==0.10.21
+requests

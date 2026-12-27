@@ -268,7 +268,7 @@ uv run tools/youtube_upload.py --video out/video.mp4 --title "My video" --privac
 
 ### Cloud GPU (Modal + RunPod)
 
-These tools run on a cloud GPU account of your own. Use `--cloud modal` (recommended) or `--cloud runpod`. `soulx`, `ltx2` and `ltx_extend` are Modal only.
+These tools run on a cloud GPU account of your own. Use `--cloud modal` (recommended) or `--cloud runpod`. `soulx`, `ltx2` and `ltx_extend` run on Modal or on your own NVIDIA card ([local-gpu.md](local-gpu.md)), not on RunPod.
 
 | Tool | What It Does | Est. Cost |
 |------|--------------|-----------|

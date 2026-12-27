@@ -354,7 +354,7 @@ to use.
 | Text-free background for an overlay | `flux2.py --preset title-bg` | |
 | Motion b-roll, animate a still | `ltx2.py` (`--input` for image-to-video) | |
 | Voiceover | `voiceover.py --provider qwen3 --cloud modal --max-wpm 165`, `--provider elevenlabs`, or `--provider 60db` (`sixtydb_tts.py` standalone). For a local clone on Apple silicon use `--provider mlx --mlx-model PATH` (isolated setup in `docs/voiceover.md`) | |
-| Talking head anyone will watch | `soulx.py` (SoulX-FlashHead Pro, Modal only) | `sadtalker.py` is drafts, or when Modal is down |
+| Talking head anyone will watch | `soulx.py` (SoulX-FlashHead Pro, on Modal or a local NVIDIA card) | `sadtalker.py` is drafts, or when neither is available |
 | Music | `music_gen.py --variations 3`, then `pick_music.py` to rule takes out and `audition.py` to choose by watching | picking a take by ear alone |
 | Sound effects | `sfx.py` (ElevenLabs, generated) or `sfx_search.py` (real recordings from Freesound via Openverse, free, no key) | |
 | Before delivering any render | `qc.py --render out.mp4 --fix` (on a vertical short it also measures the opening: first movement, first cut, first sound) | shipping unchecked |
@@ -367,6 +367,9 @@ to use.
 | Subtitles and chapters for the upload | `publish_kit.py --project DIR` (one transcription of the render, ~$0.01 a 90 s video) | adding scene caption offsets by hand |
 
 ### Voiceover
+
+With `TOOLKIT_GPU=local` in `.env`, voiceover (`--provider qwen3`), `flux2.py`, `upscale.py`, `music_gen.py`, `ltx2.py`, `ltx_extend.py`, `chain_video.py` and `soulx.py` run on the PC's own NVIDIA card: leave
+`--cloud modal` out of their commands, and do not switch to a cloud when a local job fails without asking (`docs/local-gpu.md`).
 
 ```bash
 uv run tools/voiceover.py --provider qwen3 --cloud modal --scene-dir public/audio/scenes --max-wpm 165 --json
@@ -414,7 +417,7 @@ uv run tools/soulx.py --image presenter_16x9.png --audio scene01.mp3 --model lit
 ```
 
 SoulX follows the image's aspect ratio and holds identity over long takes (97% of frame-zero sharpness at
-70 s). Pick one resolution per project: `torch.compile` recompiles on every size change (~10 min cold). Pro
+70 s). Pick one resolution per project: `torch.compile` recompiles on every size change (~10 min cold, Modal only). Pro
 sides are multiples of 16, Lite multiples of 32. SadTalker (`--preprocess full --still --expression-scale 0.8`)
 is the RunPod fallback and square by default. Don't grade talking heads with a similarity metric; look at a
 contact sheet.
