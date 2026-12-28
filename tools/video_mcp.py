@@ -53,7 +53,9 @@ mcp = FastMCP(
         "job with `resumable: true` can be carried on with video_resume, paying only for what is missing. "
         "Asked what you can make, or for a style this flow doesn't do (a product walkthrough rebuilt from an "
         "app's source, a data chart, a sprint review), call video_catalog: templates with agent_support `job` "
-        "go through submit; `session` ones need a working session with the skill each one names."
+        "go through submit; `session` ones need a working session with the skill each one names. "
+        "`cloud`: \"local\" in a spec makes everything on this PC's own NVIDIA card, free; it is already the default "
+        "when the presets' host.default_cloud says local."
     ),
 )
 

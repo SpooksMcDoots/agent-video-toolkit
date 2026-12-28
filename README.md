@@ -61,16 +61,17 @@ Times are with the model already loaded. Peak VRAM is for the whole PC, desktop 
 | Video clip with sound, 5s at 1024x576 | LTX-2.3 distilled (8-bit) | about 2m30s | 10.6GB | 56GB |
 | Talking head, 512x288 | SoulX-FlashHead Lite | 0.6s per second of video | 7.6GB | 15GB |
 | Talking head, 768x432 | SoulX-FlashHead Pro | 13s per second of video | 10.8GB | same |
+| A whole 20s captioned video, `video_job.py` | voice, clips, stills and music above | 17m35s, loading included | about 15GB | none |
 
-The first job after a start or a switch between tools also loads the model, which takes from 15 seconds to about a
-minute and a half.
+The first job after a start or a switch between tools also loads the model, which takes from 15 seconds to about
+four minutes, depending on the disk and on whether Windows still has the weights in memory.
 
 ### Test results
 
 | Check | Result |
 |---|---|
-| Tests for the local GPU code | 25 of 25 pass (2 of them need the card) |
-| Full Python suite, 158 test files | 142 files pass, 16 fail |
+| Tests for the local GPU code | 34 of 34 pass (2 of them need the card) |
+| Full Python suite, 159 test files | 143 files pass, 16 fail |
 | The same 16 files on the original, v0.33.0 | the same 101 failures, so none come from these changes |
 
 The 16 files cover the Blender and Unreal cloud jobs, the lecture and studio tools and the setup check. They were run on
@@ -78,7 +79,7 @@ Windows, on the PC above.
 
 ### Limits
 
-- `sadtalker.py`, `video_job.py` and stem extraction (`music_gen.py --extract`) still need a cloud GPU.
+- `sadtalker.py` and stem extraction (`music_gen.py --extract`) still need a cloud GPU.
 - The video and image editing models are compressed, faster versions, so the same seed gives a different result than on
   Modal. Quality has not been compared side by side.
 - Lip sync was checked on still frames only, and `chain_video.py` has not been run locally.

@@ -37,6 +37,28 @@ def _weights(repo, index="config.json"):
     return str(Path(hf_hub_download(repo, index, local_files_only=True)).parent)
 
 
+def _read_ahead(*folders):
+    """Read weights straight through once, so that loading finds them in Windows' or Linux's file cache.
+
+    Loaders map the files and touch them in small pieces, several at a time. On a hard disk that ran at
+    20MB/s, against 100 to 160MB/s for this, and 20GB of music model took over a quarter of an hour.
+    Files that are cached already pass in a few seconds.
+    """
+    files = [f for folder in folders for f in sorted(Path(folder).rglob("*.safetensors"))]
+    try:
+        import psutil
+
+        if sum(f.stat().st_size for f in files) > psutil.virtual_memory().available * 0.8:
+            return  # it would push itself out again
+    except ImportError:
+        pass
+    buffer = bytearray(16 << 20)
+    for file in files:
+        with open(file, "rb", buffering=0) as f:
+            while f.readinto(buffer):
+                pass
+
+
 def _qwen3_tts(module, cls):
     """The app keeps up to three 1.7B models loaded. Keep only the one in use."""
     repos = {"custom_voice": "CustomVoice", "clone": "Base", "voice_design": "VoiceDesign"}
@@ -54,8 +76,10 @@ def _qwen3_tts(module, cls):
                 gc.collect()
                 torch.cuda.empty_cache()
                 print(f"Loading {repos[mode]}...", flush=True)
+                weights = _weights(f"Qwen/Qwen3-TTS-12Hz-1.7B-{repos[mode]}")
+                _read_ahead(weights)
                 self._model = Qwen3TTSModel.from_pretrained(
-                    _weights(f"Qwen/Qwen3-TTS-12Hz-1.7B-{repos[mode]}"),
+                    weights,
                     device_map="cuda:0", dtype=torch.bfloat16, attn_implementation="sdpa")
                 self._mode = mode
             return self._model
@@ -79,9 +103,11 @@ def _flux2(module, cls):
             from diffusers import AutoencoderKLFlux2, Flux2KleinPipeline
 
             print(f"Loading {module.MODEL_ID}...", flush=True)
+            weights = _weights(module.MODEL_ID, "model_index.json")
+            _read_ahead(weights)
             vae = AutoencoderKLFlux2.from_pretrained(_weights(module.VAE_ID), torch_dtype=torch.bfloat16)
             pipeline = Flux2KleinPipeline.from_pretrained(
-                _weights(module.MODEL_ID, "model_index.json"), vae=vae, torch_dtype=torch.bfloat16)
+                weights, vae=vae, torch_dtype=torch.bfloat16)
             pipeline.enable_model_cpu_offload()
             app.pipeline = pipeline
         return app.generate(payload)
@@ -143,6 +169,8 @@ def _music_gen(module, cls):
             handler = AceStepHandler()
             # Its own check also wants 8.5GB of models that are never loaded, and downloads them.
             handler._ensure_models_present = lambda **_: None
+            _read_ahead(*(project / "checkpoints" / name
+                          for name in (module.DIT_CONFIG, "vae", "Qwen3-Embedding-0.6B")))
             status, ok = handler.initialize_service(
                 project_root=str(project), config_path=module.DIT_CONFIG, device="cuda", offload_to_cpu=True)
             if not ok:

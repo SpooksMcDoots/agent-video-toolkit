@@ -30,6 +30,42 @@ The compositor is `templates/concept-explainer-short`, copied into `jobs/<id>/pr
 spec: per-scene narration, Ken Burns on stills, boomerang-looped clips, burned karaoke captions, audio-anchored
 timing. 16:9 is the same build with a landscape `config.json` (the template was 9:16 only before this).
 
+## On your own NVIDIA card
+
+`--cloud local`, `"cloud": "local"` in the spec, or `TOOLKIT_GPU=local` in `.env` makes a whole job on this PC's
+card ([setup](local-gpu.md)). The voice, clips, backgrounds and music all run here, whatever a voice preset or a scene
+names, and `captions.engine: auto` means local Whisper even when an ElevenLabs key is set. Nothing falls back to a cloud:
+a model that isn't installed is refused at submit, with the command that installs it.
+
+```bash
+uv sync --inexact --extra whisper      # once, for captions
+uv run tools/video_job.py submit --cloud local --max-usd 0 --title "How a Lighthouse Works" \
+  --scene "A lighthouse lamp is smaller than you might expect. :: ltx: slow push in on a lighthouse at dusk" \
+  --scene "Rings of glass bend the light into one beam. :: text: ONE FLAT BEAM ; bent by rings of glass"
+```
+
+What still goes out, and only when the spec or `.env` asks for it: `ideogram` cards, an ElevenLabs or 60db voice, and the
+finished MP4 when R2 is configured. `--max-usd 0` refuses a job that would pay for any of the first two (60db has no
+price in the table). One model fits on the card at a time, so a local job makes all its clips first and then its stills.
+
+The choice is saved in the job's `spec.json`, so `resume` stays where `submit` put it.
+
+Measured on an RTX 4060 Ti 16GB, with the voice, FLUX and music weights on a hard disk: a 20 second 9:16 video with two
+clips and one still took 17m35s, at a peak of 9.8GB of VRAM before the music step, which peaks at about 15GB. Most of it is
+loading: each model is read from disk when its turn comes.
+
+| Step | Time |
+|---|---|
+| Voice, 3 scenes | 2m26s |
+| First clip, second clip | 4m25s, 2m32s |
+| First still, a further one | 2m56s, 14s |
+| Captions | 20s |
+| Music | 4m |
+| Build and QC | 55s |
+
+A model Windows still has in memory loads much faster: the music step took 46s right after an earlier run. Weights on an
+SSD should help as much, which has not been measured.
+
 ## Commands
 
 ```bash
@@ -97,6 +133,7 @@ say). `result` carries `size_bytes`, and a file still over the cap shows up in `
 | `scenes[].text` | Narration, verbatim. Captions burn this text. ~2.4 words a second. |
 | `scenes[].visual.kind` | `ltx` (5 s motion clip, looped), `text` (constructed: a generated background that drifts plus the scene's `headline` and optional `subline` animated in), `ideogram` (designed card with legible text), `flux` (text-free generated background), `none` (placeholder card). A scene with no `visual` gets `flux` with a prompt built from its narration, or `none` when the spec says `"draft": true`. Any non-ideogram kind may carry `headline`/`subline` too. |
 | `scenes[].visual.prompt` / `caption` | `prompt` for `ltx` and `flux`. For `ideogram`, always a JSON `caption`: `presets --json` prints `ideogram_caption_template` to fill in (a plain `prompt` works but adds filler text to the card). Optional per-scene `speed`, `numFrames`, `negativePrompt` (LTX gets a text-and-logo-excluding default), `seed`. An `ltx` prompt that names no style gets a live-action footage suffix; a top-level `ltxStyle` replaces it (`""` disables). |
+| `cloud` | `modal` (default) or `local` for this PC's own card. `TOOLKIT_GPU=local` changes the default; `--cloud` wins over the spec. |
 | `voice` | An object merged over the template's voice block (`provider`, `speaker`, `tone`, `refAudio` + `refText` for a clone, `maxWpm`, `brand`, `voiceId`), or a preset name: `assets/voices/<name>.json` (a clone; the audio file beside it is gitignored, copy it) or a brand with a `voice.json`. `--voice <name>` on the CLI. |
 | `captions` | `{"enabled": true, "engine": "auto"}`. `auto` is Scribe when `ELEVENLABS_API_KEY` is set, else local whisper; neither available means the job renders without captions and says so. |
 | `music` | On by default (a subtle ambient bed, looped and ducked under the narration, about $0.03 on the host's own endpoint: Modal, then RunPod); `false`, a prompt string, or `{"enabled", "prompt", "provider"}` with `modal` or `runpod`. Skipped with a log line when the host has no music endpoint. |
@@ -150,7 +187,7 @@ doesn't know is a `bad_request`.
 
 A host with no GPU provider can still make a job: `text` scenes and scenes with no visual get local backgrounds,
 `file` scenes use the person's own photos and clips, and `ideogram` cards need only an Ideogram key. The voice
-needs ElevenLabs or 60db (a key), or qwen3 on Modal or RunPod. Music is soft like captions: no provider, no bed,
+needs ElevenLabs or 60db (a key), or qwen3 on Modal, RunPod or your own card. Music is soft like captions: no provider, no bed,
 and a warning.
 
 ## Brief → spec
@@ -316,7 +353,8 @@ Any other client spawns that command and speaks MCP over stdin/stdout. Tools: `v
 
 ```bash
 uv run python -m unittest tests/python/test_video_job.py tests/python/test_video_job_agents.py \
-    tests/python/test_video_job_hardening.py tests/python/test_video_job_host.py -v
+    tests/python/test_video_job_hardening.py tests/python/test_video_job_host.py \
+    tests/python/test_video_job_local.py -v
 ```
 
 Covers the estimate, the state machine (with the paid steps faked), the lock and its two-minute window,
@@ -327,10 +365,9 @@ worker's child processes. No cloud keys or network.
 
 ### Windows
 
-The worker spawn (`DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP`), `pid_alive` (`OpenProcess` +
-`GetExitCodeProcess` with explicit ctypes types), `cancel` (`taskkill /T /F`), the `job.json` replace retry and
-the expander's command splitting were reviewed against the Python and Win32 docs but have **not been run on
-Windows**. Known caveats: a worker started from a console whose job object kills its children on close dies
+Submit, the detached worker, `status`, `cancel` (`taskkill /T /F`) and `resume` were run on Windows 10 on 2026-12-27,
+with local models. The worker has a hidden console (`CREATE_NO_WINDOW`), so the tools it starts open no windows. The
+expander's command splitting was only reviewed against the docs. Known caveats: a worker started from a console whose job object kills its children on close dies
 with that console, and a process that exits with code 259 reads as alive.
 
 ## Wiring an agent in

@@ -210,7 +210,7 @@ Read the file before using a tool in its row. Each holds the commands, the choic
 | Transitions | `lib/transitions/README.md` |
 
 Rules that hold across them:
-- With `TOOLKIT_GPU=local` in `.env`, voiceover (`--provider qwen3`), `flux2.py`, `upscale.py`, `music_gen.py`, `ltx2.py`, `ltx_extend.py`, `chain_video.py`, `soulx.py` and `image_edit.py` run on the PC's own NVIDIA card: leave
+- With `TOOLKIT_GPU=local` in `.env`, voiceover (`--provider qwen3`), `flux2.py`, `upscale.py`, `music_gen.py`, `ltx2.py`, `ltx_extend.py`, `chain_video.py`, `soulx.py`, `image_edit.py` and `video_job.py` run on the PC's own NVIDIA card: leave
   `--cloud modal` out of their commands, and do not switch to a cloud when a local job fails without asking (`docs/local-gpu.md`).
 - Run `uv run tools/qc.py --project <project>` before every render and `qc.py --render <file>` after it. The
   templates do not normalise loudness, so `--fix` is what brings a render to -14 LUFS.

@@ -10,6 +10,7 @@ survives the caller going away.
     uv run tools/video_job.py estimate --brief "..." [--format 9:16|16:9] [--duration 45] [--json]
     uv run tools/video_job.py estimate --spec spec.json --json
     uv run tools/video_job.py submit   --spec spec.json [--max-usd 2.00] [--json]
+    uv run tools/video_job.py submit   --spec spec.json --cloud local   # on this PC's NVIDIA card, free
     uv run tools/video_job.py submit   --brief "..." [--format 16:9] [--duration 30] [--json]
     uv run tools/video_job.py status   JOB_ID [--json]
     uv run tools/video_job.py result   JOB_ID [--json]
@@ -107,7 +108,7 @@ PRICES = {
     "flux_image": 0.012,
     "voiceover": {"qwen3": 0.01, "elevenlabs_per_1k_chars": ELEVENLABS_TTS_USD_PER_1K_CHARS, "60db": 0.0},
     "captions_per_audio_second": {"scribe": SCRIBE_USD_PER_SECOND, "whisper": 0.0},
-    "music_track": {"modal": 0.03, "runpod": 0.03},     # your own endpoint
+    "music_track": {"modal": 0.03, "runpod": 0.03, "local": 0.0},     # your own endpoint, or this PC
 }
 
 # Output formats: the compositor's canvas plus the size each generator is asked for.
@@ -201,7 +202,9 @@ PEOPLE_WORDS = re.compile(r"\b(people|person|persons|man|men|woman|women|boy|gir
                           r"player|gamer|family|couple|team)\b", re.I)
 PHASES = ("queued", "voiceover", "visuals", "captions", "music", "build", "qc", "publish")
 TERMINAL = ("done", "failed", "cancelled")
+CLOUDS = ("modal", "local")     # where a job's GPU steps run; "local" is this PC's own card (docs/local-gpu.md)
 TOOL_TIMEOUT = 1500             # per tool call (LTX cold start ~3 min, VO batch longer)
+LOCAL_TOOL_TIMEOUT = 3600       # on this PC's card, which another local job may be using first
 
 # Ideogram renders text reliably only from a structured JSON caption; a plain prompt adds
 # small filler text ("A REMINDER") to the card. Agents fill this template per ideogram scene.
@@ -648,9 +651,16 @@ def copy_findings(spec: dict) -> list[str]:
     return out
 
 
-def _flux_available() -> bool:
+def default_cloud() -> str:
+    """Where a job's GPU steps run when its spec names nothing."""
+    return "local" if os.environ.get("TOOLKIT_GPU", "").strip().lower() == "local" else "modal"
+
+
+def _flux_available(cloud: str = "modal") -> bool:
     if _skip_host_check():
         return True      # not consulting the host: assume it has everything
+    if cloud == "local":
+        return _ready(("visual", "flux", "local"))
     return _has(_NEEDS[("visual", "flux", "modal")]) or _has(_NEEDS[("visual", "flux", "runpod")])
 
 
@@ -756,11 +766,16 @@ def normalize_spec(spec: dict) -> dict:
             out["voice"] = kit["voice"]
         if "music" in kit and "music" not in out:
             out["music"] = kit["music"]
+    # Written into the spec, so the worker and a resume stay where submit put the job. A spec.json from
+    # before this key existed ran on Modal.
+    cloud = out["cloud"] = str(out.get("cloud") or ("modal" if _TRUSTED_SPEC else default_cloud()))
+    if cloud not in CLOUDS:
+        raise SpecError(f"spec.cloud must be one of {', '.join(CLOUDS)}")
     bg = str(out.get("backgrounds") or "auto")
     if bg not in BACKGROUNDS:
         raise SpecError(f"spec.backgrounds must be one of {', '.join(BACKGROUNDS)}")
     out["backgrounds"] = bg
-    bg_source = "local" if bg == "local" or (bg == "auto" and not _flux_available()) else "flux"
+    bg_source = "local" if bg == "local" or (bg == "auto" and not _flux_available(cloud)) else "flux"
     colors = brand_colors(out)
     if colors and kit is not None and not out.get("palette"):
         # a kit's video is theirs: its brand sets the accent and the ground
@@ -782,6 +797,8 @@ def normalize_spec(spec: dict) -> dict:
     voice.setdefault("provider", "qwen3")
     if voice["provider"] not in ("qwen3", "elevenlabs", "60db"):
         raise SpecError("spec.voice.provider must be qwen3, elevenlabs or 60db")
+    if cloud == "local" and voice["provider"] == "qwen3":
+        voice["cloud"] = "local"             # a local job never uses a cloud GPU, whatever a voice preset names
     voice.setdefault("maxWpm", 165)
     if kit is not None and voice.get("refAudio") and not Path(voice["refAudio"]).is_absolute():
         # a kit's cloned voice: its reference clip lives in the kit
@@ -792,6 +809,8 @@ def normalize_spec(spec: dict) -> dict:
     caps = out.get("captions") or {}
     caps.setdefault("enabled", True)
     caps.setdefault("engine", "auto")
+    if cloud == "local" and caps["engine"] == "auto":
+        caps["engine"] = "whisper"           # "auto" would send the narration to Scribe when it has a key
     out["captions"] = caps
     music = out.get("music")
     if music is None or music is True:
@@ -801,6 +820,8 @@ def normalize_spec(spec: dict) -> dict:
     elif isinstance(music, str):
         music = {"prompt": music}
     music.setdefault("enabled", True)        # on your own endpoint (about $0.03 a track); the build ducks it
+    if cloud == "local":
+        music["provider"] = "local"
     music.setdefault("provider", default_music_provider())
     music.setdefault("prompt", DEFAULT_MUSIC_PROMPT)
     out["music"] = music
@@ -910,6 +931,8 @@ def normalize_spec(spec: dict) -> dict:
                                               f"A dark-navy poster with the headline {headline}, "
                                               "one simple object below it, clear space in the bottom fifth.").strip())
         vis["kind"] = kind
+        if cloud == "local" and kind in ("ltx", "flux", "text"):
+            vis["cloud"] = "local"
         s["visual"] = vis
         if kind == "ltx":
             s["asset"] = f"clips/{s['id']}_{slug}.mp4"
@@ -970,23 +993,26 @@ def estimate(spec: dict) -> dict:
                      "unit_usd": PRICES["voiceover"]["elevenlabs_per_1k_chars"],
                      "usd": chars / 1000 * PRICES["voiceover"]["elevenlabs_per_1k_chars"]})
     else:
-        rows.append({"step": "voiceover", "unit": f"scene ({provider})", "count": len(scenes),
-                     "unit_usd": PRICES["voiceover"][provider],
-                     "usd": len(scenes) * PRICES["voiceover"][provider]})
+        here = provider == "qwen3" and spec["voice"].get("cloud") == "local"
+        unit = 0.0 if here else PRICES["voiceover"][provider]
+        rows.append({"step": "voiceover", "unit": f"scene ({provider}{', this PC' if here else ''})",
+                     "count": len(scenes), "unit_usd": unit, "usd": len(scenes) * unit})
 
     kinds = {k: sum(1 for s in scenes if s["visual"]["kind"] == k) for k in VISUAL_KINDS}
     if kinds["ideogram"]:
         unit = PRICES["ideogram_image"][spec["ideogram"]["speed"]]
         rows.append({"step": "visuals", "unit": f"ideogram image ({spec['ideogram']['speed']})",
                      "count": kinds["ideogram"], "unit_usd": unit, "usd": kinds["ideogram"] * unit})
-    if kinds["ltx"]:
-        rows.append({"step": "visuals", "unit": "ltx clip", "count": kinds["ltx"],
-                     "unit_usd": PRICES["ltx_clip"], "usd": kinds["ltx"] * PRICES["ltx_clip"]})
     n_local = sum(1 for s in scenes if s["visual"].get("source") == "local")
-    n_flux = kinds["flux"] + kinds["text"] - n_local
-    if n_flux:
-        rows.append({"step": "visuals", "unit": "flux background", "count": n_flux,
-                     "unit_usd": PRICES["flux_image"], "usd": n_flux * PRICES["flux_image"]})
+    for made_by, what, unit in ((("ltx",), "ltx clip", PRICES["ltx_clip"]),
+                                (("flux", "text"), "flux background", PRICES["flux_image"])):
+        made = [s["visual"] for s in scenes if s["visual"]["kind"] in made_by and s["visual"].get("source") != "local"]
+        here = sum(1 for v in made if v.get("cloud") == "local")
+        if len(made) > here:
+            rows.append({"step": "visuals", "unit": what, "count": len(made) - here,
+                         "unit_usd": unit, "usd": (len(made) - here) * unit})
+        if here:
+            rows.append({"step": "visuals", "unit": f"{what} (this PC)", "count": here, "unit_usd": 0.0, "usd": 0.0})
     if n_local or kinds["file"]:
         rows.append({"step": "visuals", "unit": "local background or own file (no GPU)",
                      "count": n_local + kinds["file"], "unit_usd": 0.0, "usd": 0.0})
@@ -1059,7 +1085,7 @@ KIT_INSTRUCTIONS = (
 
 
 def expand_brief(brief: str, fmt: str, duration_s: int, timeout: int = 300, attempts: int = 2,
-                 kit: str | None = None) -> dict:
+                 kit: str | None = None, cloud: str | None = None) -> dict:
     """Run the VIDEO_JOB_EXPANDER command. It reads a JSON request on stdin and prints a
     spec JSON on stdout (code fences tolerated). Any provider: the toolkit doesn't care.
     A spec the validator refuses goes back to the expander once with the error attached
@@ -1099,6 +1125,8 @@ def expand_brief(brief: str, fmt: str, duration_s: int, timeout: int = 300, atte
         spec.setdefault("brief", brief)
         if kit:
             spec["kit"] = kit
+        if cloud:
+            spec["cloud"] = cloud
         try:
             n = normalize_spec(spec)
             problems = copy_findings(n)
@@ -1253,23 +1281,27 @@ def spec_from_scene_args(title: str | None, scenes: list[str], fmt: str, voice: 
 
 
 def resolve_spec(brief: str | None, spec_path: str | None, fmt: str, duration_s: int,
-                 allow_skeleton: bool, kit: str | None = None) -> tuple[dict, str]:
+                 allow_skeleton: bool, kit: str | None = None, cloud: str | None = None) -> tuple[dict, str]:
     """Returns (spec, source) where source is 'spec', 'expander' or 'skeleton'. `kit` names a kit the
-    spec uses unless it names its own."""
+    spec uses unless it names its own; `cloud` (--cloud) wins over the spec's."""
     if spec_path:
         sp = read_spec_file(spec_path)
         if kit and not sp.get("kit"):
             sp["kit"] = kit
+        if cloud:
+            sp["cloud"] = cloud
         return normalize_spec(sp), "spec"
     if not brief:
         raise SpecError("pass --brief or --spec")
     try:
-        return expand_brief(brief, fmt, duration_s, kit=kit), "expander"
+        return expand_brief(brief, fmt, duration_s, kit=kit, cloud=cloud), "expander"
     except NoExpander:
         if allow_skeleton:
             sk = skeleton_spec(brief, fmt, duration_s)
             if kit:
                 sk["kit"] = kit
+            if cloud:
+                sk["cloud"] = cloud
             return normalize_spec(sk), "skeleton"
         raise
 
@@ -1681,6 +1713,10 @@ def remaining_estimates(job: dict, spec: dict) -> dict:
     return est
 
 
+def _tool_timeout(cloud: str | None) -> int:
+    return LOCAL_TOOL_TIMEOUT if cloud == "local" else TOOL_TIMEOUT
+
+
 def step_voiceover(job: dict, spec: dict) -> dict:
     proj = _project(job)
     voice = spec["voice"]
@@ -1715,7 +1751,7 @@ def step_voiceover(job: dict, spec: dict) -> dict:
     elif voice["provider"] == "elevenlabs" and voice.get("voiceId"):
         args += ["--voice-id", voice["voiceId"]]
     per_scene = step_estimates(spec).get("voiceover", 0.0)
-    r = run_tool(job, "voiceover.py", args, fallback_cost=per_scene)
+    r = run_tool(job, "voiceover.py", args, timeout=_tool_timeout(voice.get("cloud")), fallback_cost=per_scene)
     if r["returncode"] != 0:
         raise StepFailed(f"voiceover.py exited {r['returncode']}: {_error_tail(r)}")
     try:
@@ -1766,20 +1802,23 @@ def _visual_args(spec: dict, s: dict, proj: Path) -> tuple[str, list[str], float
         if spec["ideogram"].get("model"):
             args += ["--model", str(spec["ideogram"]["model"])]
         return "ideogram4.py", args, PRICES["ideogram_image"][speed]
+    here = vis.get("cloud") == "local"
     if kind == "ltx":
         w, h = fmt["ltx"]
         args = ["--prompt", styled_ltx_prompt(vis["prompt"], spec.get("ltxStyle")), "--width", str(w), "--height", str(h),
                 "--num-frames", str(vis.get("numFrames") or DEFAULT_LTX_FRAMES),
-                "--output", str(out), "--no-open", "--json", "--progress", "json", "--cloud", "modal"]
+                "--output", str(out), "--no-open", "--json", "--progress", "json",
+                "--cloud", vis.get("cloud", "modal")]
         negative = vis.get("negativePrompt") or DEFAULT_LTX_NEGATIVE
         if not vis.get("negativePrompt") and not PEOPLE_WORDS.search(vis.get("prompt") or ""):
             negative += ", " + NO_PEOPLE_NEGATIVE
-        args += ["--negative-prompt", negative]
+        if not here:                         # the local model takes neither this nor a quality
+            args += ["--negative-prompt", negative]
         if vis.get("seed") is not None:
             args += ["--seed", str(vis["seed"])]
-        if vis.get("quality"):
+        if vis.get("quality") and not here:
             args += ["--quality", vis["quality"]]
-        return "ltx2.py", args, PRICES["ltx_clip"]
+        return "ltx2.py", args, 0.0 if here else PRICES["ltx_clip"]
     if kind in ("flux", "text"):
         w, h = fmt["flux"]
         args = ["--prompt", vis["prompt"], "--width", str(w), "--height", str(h),
@@ -1787,13 +1826,16 @@ def _visual_args(spec: dict, s: dict, proj: Path) -> tuple[str, list[str], float
                 "--cloud", vis.get("cloud", "modal")]
         if vis.get("seed") is not None:
             args += ["--seed", str(vis["seed"])]
-        return "flux2.py", args, PRICES["flux_image"]
+        return "flux2.py", args, 0.0 if here else PRICES["flux_image"]
     raise ValueError(kind)
 
 
 def step_visuals(job: dict, spec: dict) -> dict:
     proj = _project(job)
     todo = [s for s in spec["scenes"] if s["visual"]["kind"] != "none"]
+    if spec.get("cloud") == "local":
+        # one model fits on the card at a time, so make all the clips, then all the stills
+        todo.sort(key=lambda s: s["visual"]["kind"] != "ltx")
     made, n = [], len(todo)
     reused = 0
     for i, s in enumerate(todo):
@@ -1827,7 +1869,7 @@ def step_visuals(job: dict, spec: dict) -> dict:
         set_phase(job, "visuals", 30 + int(45 * i / max(n, 1)), step_detail=f"{s['id']}_{s['slug']} via {tool}")
         out = proj / s["asset"]
         out.unlink(missing_ok=True)          # never build on a partial file from an earlier try
-        r = run_tool(job, tool, args, fallback_cost=unit)
+        r = run_tool(job, tool, args, timeout=_tool_timeout(vis.get("cloud")), fallback_cost=unit)
         if r["returncode"] != 0 or not out.exists():
             out.unlink(missing_ok=True)
             raise StepFailed(f"{tool} for scene {s['id']} exited {r['returncode']}: "
@@ -1912,7 +1954,7 @@ def step_music(job: dict, spec: dict, total_s: float) -> dict:
             "--duration", str(int(min(240, max(30, total_s + 8)))), "--output", str(out),
             "--progress", "json", "--json", "--cloud", music.get("provider") or default_music_provider()]
     unit = PRICES["music_track"].get(music.get("provider") or default_music_provider(), 0.03)
-    r = run_tool(job, "music_gen.py", args, fallback_cost=unit)
+    r = run_tool(job, "music_gen.py", args, timeout=_tool_timeout(music.get("provider")), fallback_cost=unit)
     if r["returncode"] != 0 or not out.exists():
         out.unlink(missing_ok=True)      # build.py mixes any music.mp3 it finds; a partial one must go
         reason = _error_tail(r, 300)
@@ -2142,7 +2184,7 @@ def submit(spec: dict, max_usd: float, spec_source: str = "spec", brief: str | N
     _write_json_atomic(d / "spec.json", spec)
     job = {
         "id": job_id, "created": _now(), "updated": _now(), "phase": "queued", "progress": 0,
-        "title": spec["title"], "format": spec["format"], "scenes": len(spec["scenes"]),
+        "title": spec["title"], "format": spec["format"], "scenes": len(spec["scenes"]), "cloud": spec["cloud"],
         "brief": brief, "spec_source": spec_source, "spec_path": str(d / "spec.json"),
         "project_dir": None, "estimate_usd": est["estimate_usd"], "actual_usd": 0.0, "max_usd": max_usd,
         "steps": {}, "output": None, "error": None, "worker_pid": None, "log": str(d / "job.log"),
@@ -2176,12 +2218,13 @@ def _start(job: dict) -> None:
 def spawn_worker(job_id: str) -> int:
     """Detach the worker so it outlives the caller on every platform. POSIX: a new session,
     so the worker leads its own process group and `cancel` can stop its tools with it.
-    Windows: DETACHED_PROCESS (no console) in a new process group."""
+    Windows: a new process group with a hidden console, which its tools and ffmpeg share. With
+    DETACHED_PROCESS, which gives no console at all, each of them would open a window."""
     log = open(job_dir(job_id) / "worker.out", "ab")
     kwargs: dict = {"stdin": subprocess.DEVNULL, "stdout": log, "stderr": subprocess.STDOUT,
                     "cwd": str(ROOT), "close_fds": True}
     if os.name == "nt":
-        kwargs["creationflags"] = subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP
+        kwargs["creationflags"] = subprocess.CREATE_NO_WINDOW | subprocess.CREATE_NEW_PROCESS_GROUP
     else:
         kwargs["start_new_session"] = True
     env = {**os.environ, "PYTHONUNBUFFERED": "1"}
@@ -2386,6 +2429,9 @@ def auto_prune() -> dict | None:
 # until this host has finished jobs of its own; build is seconds per second of video.
 _STEP_SECONDS = {"voiceover": 70, "ltx": 170, "ideogram": 12, "flux": 20, "text": 20, "file": 1, "captions": 8,
                  "music": 60, "build": 60, "qc": 10, "publish": 8}
+# The same on this PC's card, model loading included (docs/local-gpu.md)
+_LOCAL_STEP_SECONDS = {**_STEP_SECONDS, "voiceover": 145, "ltx": 200, "flux": 90, "text": 90, "captions": 20,
+                       "music": 240}
 _BUILD_S_PER_VIDEO_S = 1.2
 LTX_COLD_START_S = 90            # Modal's LTX container scales to zero; a cold one adds this
 LTX_WARM_WINDOW_S = 600          # ... when the last LTX call ended longer ago than this
@@ -2424,16 +2470,16 @@ def host_history(host: str, exclude: str | None = None, limit: int = ETA_HISTORY
     return out
 
 
-def step_model(history: list[dict]) -> dict:
-    """Seconds per step and per visual kind (medians of the history, the table without
+def step_model(history: list[dict], table: dict = _STEP_SECONDS) -> dict:
+    """Seconds per step and per visual kind (medians of the history, `table` without
     one), and build seconds per second of video."""
     def med(xs, default):
         xs = [float(x) for x in xs if isinstance(x, (int, float))]
         return statistics.median(xs) if xs else default
-    steps = {k: med([h.get("steps", {}).get(k) for h in history], _STEP_SECONDS[k])
+    steps = {k: med([h.get("steps", {}).get(k) for h in history], table[k])
              for k in ("voiceover", "captions", "music", "qc", "publish")}
     kinds = {k: med([a.get("s") for h in history for a in h.get("assets", []) if a.get("kind") == k],
-                    _STEP_SECONDS[k]) for k in ("ltx", "ideogram", "flux", "text")}
+                    table[k]) for k in ("ltx", "ideogram", "flux", "text")}
     rates = [h["steps"]["build"] / h["video_s"] for h in history
              if h.get("video_s") and isinstance(h.get("steps", {}).get("build"), (int, float))]
     return {"steps": steps, "kinds": kinds, "build_rate": med(rates, _BUILD_S_PER_VIDEO_S)}
@@ -2455,11 +2501,12 @@ def eta_seconds(job: dict, now: float | None = None, history: list[dict] | None 
     host = job.get("host") or platform.node()
     recent = None
     if history is None or last_ltx == -1.0:
-        recent = list(_recent_jobs(host))          # one pass over job.json files per poll
+        # one pass over job.json files per poll. A cloud's timings say nothing about this PC's card
+        recent = [j for j in _recent_jobs(host) if j.get("cloud", "modal") == job.get("cloud", "modal")]
     if history is None:
         history = [j["timings"] for j in recent if j.get("id") != job.get("id")
                    and j.get("phase") == "done" and j.get("timings")][:ETA_HISTORY]
-    m = step_model(history)
+    m = step_model(history, _LOCAL_STEP_SECONDS if job.get("cloud") == "local" else _STEP_SECONDS)
     proj = Path(job["project_dir"]) if job.get("project_dir") else None
     pending = [s for s in spec.get("scenes", []) if s["visual"]["kind"] != "none"
                and not (proj and asset_done(proj, s, job))]
@@ -2624,10 +2671,10 @@ def presets() -> dict:
         "prices": PRICES,
         "formats": {k: {"width": v["width"], "height": v["height"]} for k, v in FORMATS.items()},
         "visual_kinds": {
-            "ltx": "5 s motion b-roll from a prompt (LTX-2.3 on Modal); describe motion and atmosphere, no text",
+            "ltx": "5 s motion b-roll from a prompt (LTX-2.3 on Modal or this PC's card); describe motion and atmosphere, no text",
             "ideogram": "designed still with legible text (Ideogram 4); fill ideogram_caption_template into "
                         "visual.caption (a plain prompt works but adds filler text to the card)",
-            "flux": "text-free generated background with a slow drift (FLUX.2 Klein on Modal, about a cent); "
+            "flux": "text-free generated background with a slow drift (FLUX.2 Klein on Modal, about a cent, or free on this PC's card); "
                     "what a scene with no visual gets",
             "text": "constructed visual: generated background + the scene's headline and an accent bar animated in "
                     "(headline, optional subline, optional background hint); about a cent",
@@ -2636,6 +2683,8 @@ def presets() -> dict:
             "none": "gradient placeholder card with the scene slug",
         },
         "host": host_capabilities(),
+        "clouds": {"modal": "GPU steps on your Modal endpoints", "local": "every GPU step on this PC's own NVIDIA "
+                   "card, free; spec.cloud or --cloud, and the default when TOOLKIT_GPU=local"},
         "backgrounds": {"auto": "flux when this host has FLUX, else local", "flux": "generated, about a cent",
                         "local": "flat brand-colour field with grain, drawn here, free"},
         "kits": list_kits(),
@@ -2667,8 +2716,37 @@ _NEEDS = {
 }
 
 
+# The same on this PC's own card: what must be installed is a tool of tools/local_gpu.py.
+_LOCAL_NEEDS = {
+    ("voice", "qwen3", "local"): "qwen3_tts",
+    ("visual", "ltx", "local"): "ltx2",
+    ("visual", "flux", "local"): "flux2",
+    ("music", "local", None): "music_gen",
+}
+
+
 def _has(envs: list[str]) -> bool:
     return all(os.environ.get(e) for e in envs)
+
+
+def _installed(tool: str) -> bool:
+    try:
+        import local_gpu
+    except ImportError:          # an agent's slim environment, without its client libraries
+        return False
+    return local_gpu.is_installed(tool)
+
+
+def _ready(key: tuple) -> bool:
+    return _installed(_LOCAL_NEEDS[key]) if key in _LOCAL_NEEDS else _has(_NEEDS[key])
+
+
+def _whisper_installed() -> bool:
+    import importlib.util
+    try:
+        return importlib.util.find_spec("whisper") is not None      # captions.py imports openai-whisper
+    except Exception:  # noqa: BLE001
+        return False
 
 
 @functools.lru_cache(maxsize=1)
@@ -2700,18 +2778,15 @@ def host_capabilities() -> dict:
     """What this host can make right now, from its environment (.env is loaded at import). An agent
     should offer only these; submit refuses the rest before any spend."""
     def ok(area, name, cloud=None):
-        return _has(_NEEDS[(area, name, cloud)])
-    flux = {"modal": ok("visual", "flux", "modal"), "runpod": ok("visual", "flux", "runpod")}
-    kinds = {"ltx": ok("visual", "ltx", "modal"), "flux": any(flux.values()), "text": True,
+        return _ready((area, name, cloud))
+    flux = {c: ok("visual", "flux", c) for c in ("modal", "runpod", "local")}
+    ltx = {c: ok("visual", "ltx", c) for c in CLOUDS}
+    kinds = {"ltx": any(ltx.values()), "flux": any(flux.values()), "text": True,
              "ideogram": ok("visual", "ideogram"), "file": True, "none": True}
-    voices = {"qwen3": {"modal": ok("voice", "qwen3", "modal"), "runpod": ok("voice", "qwen3", "runpod")},
+    voices = {"qwen3": {c: ok("voice", "qwen3", c) for c in ("modal", "runpod", "local")},
               "elevenlabs": ok("voice", "elevenlabs"), "60db": ok("voice", "60db")}
-    music = {p: ok("music", p) for p in ("modal", "runpod")}
-    try:
-        import importlib.util
-        whisper = importlib.util.find_spec("whisper") is not None      # captions.py imports openai-whisper
-    except Exception:  # noqa: BLE001
-        whisper = False
+    music = {p: ok("music", p) for p in ("modal", "runpod", "local")}
+    whisper = _whisper_installed()
     local = _local_tools()
     return {
         "routes": {"job": not _job_tools_missing(local),
@@ -2719,12 +2794,15 @@ def host_capabilities() -> dict:
         "local": local,
         "visual_kinds": kinds,
         "flux_clouds": flux,
+        "ltx_clouds": ltx,
+        "default_cloud": default_cloud(),
         "voices": voices,
         "music": music,
         "captions": "scribe" if os.environ.get("ELEVENLABS_API_KEY") else ("whisper" if whisper else None),
         "r2_links": bool(os.environ.get("R2_ACCOUNT_ID")),
         "available_visual_kinds": [k for k, v in kinds.items() if v],
-        "setup": "uv run tools/verify_setup.py; Modal endpoints: uv run tools/modal_setup.py --all",
+        "setup": "uv run tools/verify_setup.py; Modal endpoints: uv run tools/modal_setup.py --all; "
+                 "this PC's NVIDIA card: uv run tools/local_gpu.py setup",
     }
 
 
@@ -2745,14 +2823,20 @@ def missing_for(spec: dict, include_soft: bool = False) -> list[dict]:
 
     def need(area, name, cloud, what, hint="", soft=False):
         key = (area, name, cloud)
-        if key not in _NEEDS:
-            known = sorted({f"{n}" + (f" on {c}" if c else "") for a, n, c in _NEEDS if a == area})
+        if key not in _NEEDS and key not in _LOCAL_NEEDS:
+            known = sorted({f"{n}" + (f" on {c}" if c else "") for a, n, c in (*_NEEDS, *_LOCAL_NEEDS) if a == area})
             raise SpecError(f"{what}: {area} {name!r}" + (f" on {cloud!r}" if cloud else "")
                             + f" isn't one this toolkit knows (known: {', '.join(known)})")
-        if key in seen or _has(_NEEDS[key]):
+        if key in seen or _ready(key):
             return
         seen.add(key)
-        out.append({"needed_for": what, "env": _NEEDS[key], "hint": hint, **({"soft": True} if soft else {})})
+        if key in _LOCAL_NEEDS:
+            needs = {"env": [], "install": f"uv run tools/local_gpu.py setup {_LOCAL_NEEDS[key]}"}
+        else:
+            needs = {"env": _NEEDS[key]}
+            if (area, name, "local") in _LOCAL_NEEDS and _ready((area, name, "local")):
+                hint = 'or "cloud": "local" in the spec (--cloud local) to use this PC\'s own card'
+        out.append({"needed_for": what, **needs, "hint": hint, **({"soft": True} if soft else {})})
 
     v = spec["voice"]
     if v["provider"] == "qwen3":
@@ -2766,7 +2850,8 @@ def missing_for(spec: dict, include_soft: bool = False) -> list[dict]:
     for sc in spec["scenes"]:
         kind = sc["visual"]["kind"]
         if kind == "ltx":
-            need("visual", "ltx", "modal", "ltx clips", "or make those scenes ideogram cards")
+            cloud = sc["visual"].get("cloud", "modal")
+            need("visual", "ltx", cloud, f"ltx clips on {cloud}", "or make those scenes ideogram cards")
         elif kind in ("flux", "text") and sc["visual"].get("source") != "local":
             cloud = sc["visual"].get("cloud", "modal")
             need("visual", "flux", cloud, f"{kind} scenes (FLUX on {cloud})",
@@ -2777,6 +2862,9 @@ def missing_for(spec: dict, include_soft: bool = False) -> list[dict]:
     if m.get("enabled") and include_soft:
         need("music", m.get("provider") or default_music_provider(), None, "the music bed",
              'the video renders with narration only; or "music": false', soft=True)
+    if include_soft and spec.get("cloud") == "local" and spec["captions"]["enabled"] and not _whisper_installed():
+        out.append({"needed_for": "burned captions", "env": [], "install": "uv sync --extra whisper",
+                    "hint": "the video renders without them", "soft": True})
     return out
 
 
@@ -2921,6 +3009,10 @@ def _main(argv: list[str]) -> int:
         p.add_argument("--kit", help="A kit (kits/README.md): its brand, voice, format and own photos fill the "
                                      "spec, and 'file:' scenes look in its assets")
         p.add_argument("--music", help="Music bed prompt (default: a subtle ambient bed, about $0.03 on your own endpoint)")
+        p.add_argument("--cloud", choices=CLOUDS, default=None,
+                       help="Where the voice, clips, backgrounds and music are made: modal, or local for this PC's "
+                            "NVIDIA card (docs/local-gpu.md). Default: the spec's, else local if TOOLKIT_GPU=local, "
+                            "else modal")
         p.add_argument("--no-music", action="store_true", help="No music bed")
         p.add_argument("--draft", action="store_true", help="Scenes without a visual get a plain placeholder instead of a generated background")
         p.add_argument("--allow-screens", action="store_true",
@@ -2978,15 +3070,19 @@ def _main(argv: list[str]) -> int:
                     title_card=not args.no_title_card, allow_screens=args.allow_screens)
                 if kit:
                     sp["kit"] = kit
+                if args.cloud:
+                    sp["cloud"] = args.cloud
                 spec, source = normalize_spec(sp), "scenes"
             elif args.spec_json:
                 sp = parse_spec_text(args.spec_json)
                 if kit and not sp.get("kit"):
                     sp["kit"] = kit
+                if args.cloud:
+                    sp["cloud"] = args.cloud
                 spec, source = normalize_spec(sp), "spec"
             else:
                 spec, source = resolve_spec(args.brief, args.spec, fmt, args.duration,
-                                            allow_skeleton=(args.cmd == "estimate"), kit=kit)
+                                            allow_skeleton=(args.cmd == "estimate"), kit=kit, cloud=args.cloud)
             if args.format and args.spec:
                 spec["format"] = args.format
                 spec = normalize_spec(spec)

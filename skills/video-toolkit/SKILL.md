@@ -259,8 +259,12 @@ entry marked `"soft": true` (a music bed with no music provider) isn't refused: 
 
 With no GPU provider at all, a job still runs: `text` scenes and scenes with no visual get local backgrounds,
 `file` scenes use the person's own photos, and `ideogram` cards need only an Ideogram key. A voice needs ElevenLabs
-or 60db (a key), or qwen3 on Modal or RunPod. `ltx` needs Modal; a scene that names `flux` needs FLUX. Music is
+or 60db (a key), or qwen3 on Modal, RunPod or the PC's own NVIDIA card. `ltx` needs Modal or that card; a scene that names `flux` needs FLUX. Music is
 optional: without a provider the job runs without a bed and says so. Setting a host up: `uv run tools/verify_setup.py`, then `modal_setup.py --all`; the Modal endpoints refuse a call without the proxy token in `MODAL_PROXY_TOKEN_ID` and `MODAL_PROXY_TOKEN_SECRET` (`docs/modal-setup.md`).
+
+On a PC with an NVIDIA card, `--cloud local` (or `"cloud": "local"` in the spec) makes the voice, clips, backgrounds,
+music and captions there for free. It is the default when `host.default_cloud` is `local`: then don't pass `modal`
+unless the user asks. Allow several minutes a video (`docs/agent-video-jobs.md`).
 
 ### 2. Estimate, then submit under a cap
 

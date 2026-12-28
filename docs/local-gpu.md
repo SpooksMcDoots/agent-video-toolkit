@@ -14,6 +14,7 @@ stay on the PC.
 | `ltx2.py`, `ltx_extend.py`, `chain_video.py` | yes | ~56GB |
 | `soulx.py` | yes | ~15GB |
 | `image_edit.py` | yes | ~31GB |
+| `video_job.py` | yes, using the voice, FLUX.2, LTX and music models above | |
 | `sadtalker.py` | not yet, cloud only | |
 
 `dewatermark.py` has its own older local mode: [optional-components.md](optional-components.md).
@@ -53,7 +54,8 @@ uv run tools/image_edit.py --cloud local --input photo.jpg --prompt "Make the ju
 With `TOOLKIT_GPU=local` in `.env`, leave `--cloud local` out. A local job that fails reports the error;
 it is never retried on a cloud.
 
-`video_job.py` does not read `TOOLKIT_GPU`: it still names a cloud for every step.
+`video_job.py --cloud local` makes a whole captioned video this way:
+[agent-video-jobs.md](agent-video-jobs.md#on-your-own-nvidia-card).
 
 Measured on an RTX 4060 Ti 16GB, model already loaded: a 1920x1088 image or an edit takes about 22s, and
 a short spoken line about 12s. Upscaling a 1920x1088 picture takes about 9s, 30 seconds of music about 7s,
@@ -141,6 +143,9 @@ LTX keeps its layers in RAM and sends them to the card one at a time, and the Qw
 that does not fit (`local/fp8.py`).
 
 Stem extraction needs ACE-Step's base model, which is not installed: `--extract` says so and stops.
+
+Weights on a hard disk are read straight through before a model loads (`_read_ahead` in `local/loaders.py`). Without
+that, the loader's scattered reads ran at 20MB/s, against 100 to 160MB/s.
 
 If a call fails, look in `.local-gpu/logs/<tool>.log`, or `<tool>.previous.log` if the server has
 restarted since. If it ran out of memory, close games and other GPU

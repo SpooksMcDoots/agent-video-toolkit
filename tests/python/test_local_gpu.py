@@ -113,6 +113,18 @@ class Routing(unittest.TestCase):
         self.assertEqual(len(call.call_args.kwargs["payload"]["input"]["images_base64"]), 2)
         self.assertIn("without guidance", str(printed.call_args_list))
 
+    def test_weights_are_read_through_before_loading_unless_they_would_not_fit_in_ram(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            (Path(tmp) / "sub").mkdir()
+            for name in ("a.safetensors", "sub/b.safetensors", "readme.md"):
+                (Path(tmp) / name).write_bytes(b"x" * 100)
+            for free, expected in ((10_000, ["a.safetensors", "b.safetensors"]), (150, [])):
+                psutil = mock.Mock(virtual_memory=lambda free=free: mock.Mock(available=free))
+                with mock.patch.dict(sys.modules, psutil=psutil), \
+                        mock.patch.object(loaders, "open", side_effect=open, create=True) as opened:
+                    loaders._read_ahead(tmp)
+                self.assertEqual([Path(c.args[0]).name for c in opened.call_args_list], expected)
+
     def test_music_follows_toolkit_gpu_over_a_cloud_endpoint(self):
         env = {"TOOLKIT_GPU": "local", "MODAL_MUSIC_GEN_ENDPOINT_URL": "https://x"}
         with mock.patch.dict(os.environ, env):

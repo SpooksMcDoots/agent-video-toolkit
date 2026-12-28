@@ -38,9 +38,13 @@ class TestHost(Isolated):
         os.environ.pop("VIDEO_JOB_SKIP_HOST_CHECK", None)
         self._real_local_tools = vj._local_tools
         vj._local_tools = lambda: HAS_LOCAL_TOOLS      # the key logic, not this machine's PATH
+        self.installed = set()                         # ... nor the models on its card
+        self._real_installed = vj._installed
+        vj._installed = lambda tool: tool in self.installed
 
     def tearDown(self):
         vj._local_tools = self._real_local_tools
+        vj._installed = self._real_installed
         super().tearDown()
 
     def test_music_is_soft(self):
@@ -64,7 +68,7 @@ class TestHost(Isolated):
         self.assertEqual(vj.normalize_spec(sp)["music"]["provider"], "modal")    # Modal first when both
 
     def test_music_capabilities_are_the_self_hosted_endpoints(self):
-        self.assertEqual(set(vj.host_capabilities()["music"]), {"modal", "runpod"})
+        self.assertEqual(set(vj.host_capabilities()["music"]), {"modal", "runpod", "local"})
 
     def test_unknown_provider_is_a_spec_error(self):
         sp = keys_only_spec(); sp["music"] = {"provider": "suno"}
