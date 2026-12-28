@@ -40,7 +40,7 @@ uv run tools/flux2.py --cloud local --prompt "A lighthouse at dawn" --output lig
 | GPU | NVIDIA GeForce RTX 4060 Ti 16GB, driver 616.92 |
 | CPU | AMD Ryzen 9 5900X, 12 cores |
 | RAM | 64GB at 2133 MT/s |
-| Storage | SATA SSD for the environments and the largest models, hard disk for the others |
+| Storage | SATA SSD (about 500MB/s) for the environments and all the models |
 | System | Windows 10 Pro (build 19045) |
 
 This is the only PC it has been tested on. Smaller cards, Linux and other NVIDIA cards are untested. Video clips and
@@ -61,16 +61,17 @@ Times are with the model already loaded. Peak VRAM is for the whole PC, desktop 
 | Video clip with sound, 5s at 1024x576 | LTX-2.3 distilled (8-bit) | about 2m30s | 10.6GB | 56GB |
 | Talking head, 512x288 | SoulX-FlashHead Lite | 0.6s per second of video | 7.6GB | 15GB |
 | Talking head, 768x432 | SoulX-FlashHead Pro | 13s per second of video | 10.8GB | same |
-| A whole 20s captioned video, `video_job.py` | voice, clips, stills and music above | 17m35s, loading included | about 15GB | none |
+| A whole 22s captioned video, `video_job.py` | voice, clips, stills and music above | 13m15s, loading included | about 15GB | none |
 
 The first job after a start or a switch between tools also loads the model, which takes from 15 seconds to about
-four minutes, depending on the disk and on whether Windows still has the weights in memory.
+four minutes, depending on the disk and on whether Windows still has the weights in memory. A similar 20s video took 17m35s
+with the voice, image and music models on a hard disk ([step by step](docs/agent-video-jobs.md#on-your-own-nvidia-card)).
 
 ### Test results
 
 | Check | Result |
 |---|---|
-| Tests for the local GPU code | 34 of 34 pass (2 of them need the card) |
+| Tests for the local GPU code | 35 of 35 pass (2 of them need the card) |
 | Full Python suite, 159 test files | 143 files pass, 16 fail |
 | The same 16 files on the original, v0.33.0 | the same 101 failures, so none come from these changes |
 

@@ -50,23 +50,25 @@ price in the table). One model fits on the card at a time, so a local job makes 
 
 The choice is saved in the job's `spec.json`, so `resume` stays where `submit` put it.
 
-Measured on an RTX 4060 Ti 16GB, with the voice, FLUX and music weights on a hard disk: a 20 second 9:16 video with two
-clips and one still took 17m35s, at a peak of 9.8GB of VRAM before the music step, which peaks at about 15GB. Most of it is
-loading: each model is read from disk when its turn comes.
+Measured on an RTX 4060 Ti 16GB with two 9:16 videos, each with two clips and one still. One ran with the voice, FLUX and
+music weights on a hard disk (100 to 160MB/s), the other with them on a SATA SSD (about 500MB/s). VRAM peaked at 9.8GB
+before the music step, which peaks at about 15GB. Much of the time is loading: each model is read from disk when its turn
+comes.
 
-| Step | Time |
-|---|---|
-| Voice, 3 scenes | 2m26s |
-| First clip, second clip | 4m25s, 2m32s |
-| First still, a further one | 2m56s, 14s |
-| Captions | 20s |
-| Music | 4m |
-| Build and QC | 55s |
+| Step | Hard disk, 20s video | SATA SSD, 22s video |
+|---|---|---|
+| Voice, 3 scenes | 2m26s | 1m31s |
+| First clip, second clip | 4m25s, 2m32s | 4m41s, 2m33s |
+| First still | 2m56s | 1m23s |
+| Captions | 20s | 16s |
+| Music | 4m | 1m46s |
+| Build and QC | 55s | 1m03s |
+| Whole job | 17m35s | 13m15s |
 
-A model Windows still has in memory loads much faster: the music step took 46s right after an earlier run. An SSD
-helps too (`LOCAL_GPU_HF_HOME`): from a SATA SSD that reads 500MB/s, starting FLUX and making a first still took 56s instead
-of about 2m50s, and starting the music model and making a short track took 2m instead of 4m. The image weights may have been
-partly in memory for that run. A whole job from the SSD has not been timed.
+This is one run on each disk, with different scripts. Windows' file cache was cleared of the weights before the SSD run.
+The LTX weights were on the SSD both times, so the clips took about as long. A further still in the same job takes about
+14s. A model Windows still has in memory loads much faster: the music step took 46s right after an earlier run.
+`LOCAL_GPU_HF_HOME` puts the voice, FLUX, music and SoulX weights on another disk.
 
 ## Commands
 
