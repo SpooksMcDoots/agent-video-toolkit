@@ -340,7 +340,7 @@ class Outputs:
             sha = validate_png(stage, self.picture)
             target = self.blobs / sha
             if not target.is_file() or target.is_symlink() or digest(target) != sha:
-                with stage.open("rb") as stream:
+                with stage.open("r+b") as stream:    # Windows only flushes a file opened for writing
                     os.fsync(stream.fileno())
                 os.replace(stage, target)
             db.finish(lease, digest=sha, metrics=metrics)

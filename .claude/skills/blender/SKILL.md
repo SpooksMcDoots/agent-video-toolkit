@@ -42,8 +42,8 @@ a gap for their notes: `docs/blender/film-over-sessions.md`.
 Output in `<spec dir>/out/` (`out/<name>/` for a spec not called `spec.json`): `checks.json`, `contact_sheet.png`, `stills/`, `events.json`, `scene.blend` (open it
 in Blender and scrub), and after `render` the `.mp4` named after the spec's folder, or `clips/` with `--clips`.
 
-Requires Blender 4.2 or later. It has been run on 5.3 (macOS) and 4.2 LTS (Linux, in a container); Windows is
-supported by the code and not yet run. Optional component: nothing else in the toolkit needs it.
+Requires Blender 4.2 or later. It has been run on 5.3 (macOS) and 4.2 LTS (Linux, in a container); the
+example films, local batches and live sessions also run on Windows with 5.2 LTS. Optional component: nothing else in the toolkit needs it.
 Install, timings and troubleshooting: `docs/blender.md`.
 
 ## Tools round the render (experimental)

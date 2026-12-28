@@ -22,7 +22,7 @@ project's public/ folder with a clips.json manifest (lib/components BlenderClip 
     uv run tools/blender_render.py open spec.json                                          # the built scene in Blender
 
 Output goes to <spec dir>/out/ (out/<name>/ for a spec not called spec.json) unless --out is given. Needs Blender 4.2 or later (made and tested on 5.3): on PATH
-as `blender`, in the usual install folder, or named by BLENDER=/path/to/blender. Spec format:
+as `blender`, in the usual install folder, or named by BLENDER=/path/to/blender (in .env too). Spec format:
 .claude/skills/blender/SKILL.md. Setup and timings: docs/blender.md.
 Exit codes: 0 passed, 1 a check failed (render still runs if asked with --force), 2 spec or Blender error.
 """
@@ -47,13 +47,24 @@ LUMA_RANGE = (0.08, 0.70)   # mean luma (0-1) a shot should sit in
 CLIP_LIMIT = 0.02           # share of near-white pixels allowed
 MIN_VERSION = (4, 2)        # EEVEE Next; older builds have a different engine and API
 INSTALL = ("install it (https://www.blender.org/download/, `brew install --cask blender`, `winget install "
-           "BlenderFoundation.Blender`, `snap install blender --classic`) or set BLENDER=/path/to/blender")
+           "BlenderFoundation.Blender`, `snap install blender --classic`) or set BLENDER=/path/to/blender, in .env for good")
+
+
+def blender_setting() -> str | None:
+    """BLENDER from the environment, else from .env. Only that line is read: Blender gets none of the keys in there."""
+    if os.environ.get("BLENDER"):
+        return os.environ["BLENDER"]
+    try:
+        from dotenv import dotenv_values
+    except ImportError:         # Blender's own Python and bare installs have no python-dotenv
+        return None
+    return dotenv_values(ROOT / ".env").get("BLENDER")
 
 
 def blender_candidates() -> list[str]:
     """Where Blender usually is, per platform, newest first where there are several."""
     home = Path.home()
-    found = [os.environ.get("BLENDER"), shutil.which("blender"),
+    found = [blender_setting(), shutil.which("blender"),
              "/Applications/Blender.app/Contents/MacOS/Blender",
              str(home / "Applications/Blender.app/Contents/MacOS/Blender")]
     for base in (os.environ.get("ProgramFiles"), os.environ.get("ProgramW6432")):

@@ -242,6 +242,42 @@ class StudioTests(unittest.TestCase):
                 self.assertTrue(cmd[-1].endswith("optix"))
         self.assertEqual(len(uploads), 2)
 
+    def test_status_can_be_read_while_it_is_written(self):
+        """Windows refuses to replace a file that is open: a client reading the status must not end the session."""
+        path = self.folder / "status.json"
+        studio.write(path, {"n": 0})
+        stop, problems, seen = threading.Event(), [], []
+
+        def client():
+            while not stop.is_set():
+                try:
+                    seen.append(studio.read(path)["n"])
+                except Exception as exc:
+                    problems.append(exc)
+
+        reader = threading.Thread(target=client)
+        reader.start()
+        try:
+            for n in range(1, 200):
+                studio.write(path, {"n": n, "pad": "x" * 3000})
+        finally:
+            stop.set()
+            reader.join()
+        self.assertEqual(problems, [])
+        self.assertEqual(seen, sorted(seen))
+        self.assertEqual(list(self.folder.glob("status.*")), [path])
+
+    def test_a_dead_worker_is_a_broken_pipe_on_every_system(self):
+        worker = studio.Worker(studio.Local(), self.folder / "x.blend", self.folder, time.monotonic() + 30)
+        worker.proc = Mock()
+        worker.proc.stdin.write.side_effect = OSError(22, "Invalid argument")
+        with self.assertRaises(BrokenPipeError):
+            worker.exchange({"mode": "inspect"})
+        worker.proc.stdin.write.side_effect = OSError(28, "No space left on device")
+        with self.assertRaises(OSError) as other:
+            worker.exchange({"mode": "inspect"})
+        self.assertNotIsInstance(other.exception, BrokenPipeError)
+
     @unittest.skipUnless(studio.blender_render.installed_blender(), "Blender required")
     def test_real_render_and_restart(self):
         scene = self.folder / "test.blend"

@@ -508,6 +508,17 @@ class HostSideTests(unittest.TestCase):
         with mock.patch.dict(os.environ, {'BLENDER': str(self.folder)}):
             self.assertNotEqual(blender_render.installed_blender(), str(self.folder))
 
+    def test_blender_can_be_named_in_the_env_file(self):
+        binary = self.folder / 'my blender.exe'
+        binary.write_text('')
+        (self.folder / '.env').write_text(f'SECRET_KEY=x\nBLENDER={binary.as_posix()}\n', encoding='utf-8')
+        env = {k: v for k, v in os.environ.items() if k not in ('BLENDER', 'SECRET_KEY')}
+        with mock.patch.object(blender_render, 'ROOT', self.folder), mock.patch.dict(os.environ, env, clear=True):
+            self.assertEqual(blender_render.installed_blender(), binary.as_posix())
+            self.assertNotIn('SECRET_KEY', os.environ)      # the file's keys stay out of Blender's environment
+            os.environ['BLENDER'] = 'elsewhere'
+            self.assertEqual(blender_render.blender_setting(), 'elsewhere')
+
     def test_specs_sharing_a_manifest_keep_their_own_clips(self):
         path = self.folder / 'clips.json'
 

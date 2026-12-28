@@ -72,11 +72,18 @@ with the voice, image and music models on a hard disk ([step by step](docs/agent
 | Check | Result |
 |---|---|
 | Tests for the local GPU code | 35 of 35 pass (2 of them need the card) |
-| Full Python suite, 159 test files | 143 files pass, 16 fail |
-| The same 16 files on the original, v0.33.0 | the same 101 failures, so none come from these changes |
+| Full Python suite, 159 test files, with Blender installed | 146 files pass, 13 fail (63 tests) |
+| The original, v0.33.0, on the same PC | 16 files fail (101 tests), and the 63 are all among them |
 
-The 16 files cover the Blender and Unreal cloud jobs, the lecture and studio tools and the setup check. They were run on
+The 13 files cover the Blender and Unreal cloud jobs, the lecture and studio tools and the setup check. They were run on
 Windows, on the PC above.
+
+### Blender on the same PC
+
+[Blender](docs/blender.md) is optional and renders on the same card, with Blender 5.2 LTS. At 1080p the 22.5s example film
+with a cartoon character took 5m42s and the 12s product film 2m24s. A copy outside the usual folders is named in `.env`
+with `BLENDER=`. Local batches and live Blender sessions work on Windows too, on the CPU. The tools for
+rented Blender GPUs still fail tests there.
 
 ### Limits
 

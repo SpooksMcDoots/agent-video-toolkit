@@ -1583,7 +1583,7 @@
     },
     "blender": {
       "name": "Blender",
-      "description": "3D renderer for tools/blender_render.py (shot specs, rigged characters, product shots). Run on 5.3 (macOS) and 4.2 LTS (Linux); Windows not yet run",
+      "description": "3D renderer for tools/blender_render.py (shot specs, rigged characters, product shots). Run on 5.3 (macOS) and 4.2 LTS (Linux); example films rendered on 5.2 LTS (Windows)",
       "repository": "https://www.blender.org/download/",
       "diskSpace": "~1GB",
       "hardware": {

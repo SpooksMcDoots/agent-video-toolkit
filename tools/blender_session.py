@@ -27,14 +27,32 @@ MODES = ("inspect", "draft", "preview", "review", "review-raw", "production")
 clock = time.monotonic
 
 
+def shared(action):
+    """Windows refuses to replace or open a file the other side has open just then. Try again for up to 2 seconds."""
+    if os.name != "nt":
+        return action()
+    end = clock() + 2
+    while True:
+        try:
+            return action()
+        except PermissionError:
+            if clock() >= end:
+                raise
+            time.sleep(0.005)
+
+
 def write(path, data):
     tmp = path.with_suffix("." + uuid.uuid4().hex)
     tmp.write_text(json.dumps(data, indent=2, allow_nan=False))
-    tmp.replace(path)
+    try:
+        shared(lambda: tmp.replace(path))
+    except OSError:
+        tmp.unlink(missing_ok=True)
+        raise
 
 
 def read(path):
-    return json.loads(path.read_text())
+    return json.loads(shared(path.read_text))
 
 
 def digest(path):
@@ -213,8 +231,13 @@ class Worker:
 
     def exchange(self, job):
         payload = memoryview(json.dumps(job).encode() + b"\n")
-        while payload:
-            payload = payload[self.proc.stdin.write(payload) :]
+        try:
+            while payload:
+                payload = payload[self.proc.stdin.write(payload) :]
+        except OSError as exc:
+            if exc.errno != errno.EINVAL:   # what Windows says for a pipe whose reader has gone
+                raise
+            raise BrokenPipeError("Worker exited. See worker.log") from exc
         return self.receive()
 
     def render(self, job):
@@ -353,7 +376,7 @@ def serve(args, folder):
                 time.sleep(0.025)
                 continue
             req = read(request)
-            request.unlink()
+            shared(request.unlink)
             if not re.fullmatch("[0-9a-f]{32}", req["id"]):
                 raise ValueError("Invalid request id")
             result = {}
@@ -441,7 +464,7 @@ def call(folder, op, expected_run=None, **options):
             ):
                 raise RuntimeError("Session ended")
         result = read(reply)
-        reply.unlink()
+        shared(reply.unlink)
         if "error" in result:
             raise RuntimeError(result["error"])
         return result

@@ -5,7 +5,8 @@ machine, not the tool: it renders in minutes with a GPU and slowly without one (
 [How long a render takes](#how-long-a-render-takes) has the numbers). The clay cast, the desk sets, the studio
 stage and clips in a Remotion video are the settled part. Characters fitted from a generated 3D model, the
 kitchen, the living room, the pub and the lecture hall are experimental: they have made finished films, the
-fit still wants its joints read off a picture by hand, and Windows is untested. The fitted characters and
+fit still wants its joints read off a picture by hand, and on Windows only the settled part
+has been rendered. The fitted characters and
 both kitchen films also pass their checks on Linux with Blender 4.2. Live sessions, review pages, resumable
 batches, rented GPUs, and the helpers for hair, clothes and recorded walks are experimental too, and most were
 tested only on Blender 5.3.
@@ -229,7 +230,9 @@ written again on each run, so copy one aside to keep it. A fitted character's `.
    `doctor spec.json` times your own spec. `--no-bench` skips the test render.
 
 Blender is found on `PATH`, in `/Applications/Blender.app`, under `Program Files\Blender Foundation`, or in
-`/usr/bin`, `/usr/local/bin`, `/snap/bin` and `/opt/blender`. Anywhere else, set `BLENDER=/path/to/blender`.
+`/usr/bin`, `/usr/local/bin`, `/snap/bin` and `/opt/blender`. Anywhere else, such as a portable copy on Windows, name
+the program in the environment or in the toolkit's `.env`: `BLENDER=D:/tools/blender-5.2/blender.exe`. Forward slashes work
+on Windows.
 
 Blender runs headless (`blender -b`), so this works over SSH and in CI. No window opens and no add-on is needed.
 `ffmpeg` joins the picture and the sound and encodes clips; transparent clips need its `libvpx-vp9` encoder, which
@@ -241,7 +244,7 @@ the Homebrew, winget and distro builds include.
 |---|---|---|
 | macOS, Apple M4 | 5.3 | Everything: both engines, films, transparent clips, the tests |
 | Linux x64, in a container with no GPU | 4.2 LTS | The disk-panic film, the product stage and both kitchen films build and pass `check` under Cycles (the two `blender-in-remotion` specs passed there at v0.28.0 and were not run again), both fitted characters fit and pass their walk-ins and kitchen films (the sleeve measure reads 3.8 and 3.6 there against 4.0 and 3.9 on the Mac, limit 4); the film, the clip and the transparent-clip paths render. EEVEE also runs, on Mesa's software OpenGL, slowly. The test file has not been run there: without a GPU one `check` takes 2 to 8 minutes |
-| Windows | | Not run yet. The code finds Blender under `Program Files` and reads and writes UTF-8 throughout; treat it as untested |
+| Windows 10, RTX 4060 Ti 16GB | 5.2 LTS, portable | The disk-panic film with its sound, the product stage and a transparent clip render in EEVEE, and `doctor` renders a Cycles frame. @@TESTS@@ A local batch was stopped partway, resumed and assembled, and a live session carried on after its Blender was killed (both render on the CPU). The rented GPU tools still fail tests here, and the lecture has not been rendered |
 
 Transparent WebM clips have been played in Remotion on the Mac only.
 
@@ -261,6 +264,19 @@ Measured on a MacBook with an Apple M4 (10 cores, 24 GB), Blender 5.3, EEVEE, 32
 | All four clips of `blender-in-remotion` (555 frames) | 10 min |
 | A fitted character in a lit room at 1920x1080 (a kitchen, 13 clips, 45 s, 1,365 frames) | 2.1 to 2.4 s a frame, 55 min |
 | The same clips at 640x360, a draft to judge motion | 0.8 s a frame |
+
+The same on a Windows PC with an RTX 4060 Ti 16GB, Blender 5.2, at 1920x1080, one run each:
+
+| What | Time |
+|---|---|
+| `check` of `blender-disk-panic` | 12 s |
+| `render` of `blender-disk-panic` (540 frames), checks and sound included | 5 min 42 s, 0.58 s a frame |
+| `render` of `blender-product-shot` (360 frames) | 2 min 24 s, 0.37 s a frame |
+| `render --clips --alpha` of its mug shot | 0.39 s a frame |
+| One Cycles frame of `blender-disk-panic` (`doctor --engine cycles`) | 7.8 s |
+
+That disk-panic render ends in a flicker `FAIL` on `poster2` in the last shot. The frames show confetti and its shadows
+passing in front of the poster, so it is a false alarm.
 
 **A character film takes hours, not minutes.** The table is one pass of rendering. A film with a fitted character
 acting in a room is rendered more than once (a draft to judge the motion, the full pass, then the shots that
@@ -427,7 +443,7 @@ imported rigs whose actions become verbs.
 
 | Symptom | Cause and fix |
 |---|---|
-| `Blender not found` | Install it, or set `BLENDER=/path/to/blender` (the program itself, not its folder) |
+| `Blender not found` | Install it, or set `BLENDER=/path/to/blender`, in `.env` for good (the program itself, not its folder) |
 | `doctor` says the version is too old | 4.1 and earlier have the previous EEVEE and a different API. Install 4.2 or later |
 | A shot is `FAIL: view blocked by ...` | Something is between the lens and the subject and the solver found no clear spot. Change the shot's `type`, `az` or `dist` |
 | A shot is `FAIL: lens 0.16 m from dev_body` | A `pull_out` or `push_in` passes too close to the character. Give it a wider `az` or more `elev` |
@@ -488,7 +504,8 @@ timing that LTX clips can't hold. **Suggest it while planning a video when it is
 (`uv run tools/blender_render.py doctor --no-bench` exits 0); without Blender nothing else changes, so don't
 propose it unless the user asks for 3D. Blender runs headless through its own Python; a Blender MCP server is for trying a look in an open window,
 and what it finds goes back into the spec. Needs Blender 4.2+ (optional): run on 5.3 on macOS and 4.2 LTS on Linux
-(Cycles on a server with no GPU; EEVEE works there on software GL, slowly); Windows is not yet run. Format, verbs
+(Cycles on a server with no GPU; EEVEE works there on software GL, slowly); films and clips
+render on Windows with 5.2 LTS. Format, verbs
 and the shot grammar are in the `blender` skill, setup and timings in `docs/blender.md`, and there is an example
 of each use: `examples/blender-disk-panic` (a film), `blender-product-shot` (a studio stage),
 `blender-in-remotion` (clips in a Remotion video) and `blender-kitchen` (experimental: a character fitted from a

@@ -103,8 +103,8 @@ def peaks():
     return result
 
 
-def same(a, b):
-    return max(abs(x - y) for ra, rb in zip(a, b) for x, y in zip(ra, rb)) < 1e-6
+def same(a, b, limit=1e-6):
+    return max(abs(x - y) for ra, rb in zip(a, b) for x, y in zip(ra, rb)) < limit
 
 
 # On a calibrated source build compare the same rig with the correction
@@ -152,7 +152,8 @@ for t, graph, prefix, handle, wrist in samples():
     if (sipping or walking) and not smooth:
         changing = True
         if t == int(t):
-            assert same(original.to_3x3(), wrist.to_3x3()), ("held rotation", t)
+            # Rounding reaches 1.4e-6 in Blender 5.2.6 on Windows.
+            assert same(original.to_3x3(), wrist.to_3x3(), 2e-6), ("held rotation", t)
     if changing:
         assert wrist is not None
         old_lock = (rig.matrix_world @ original).inverted() @ mug
