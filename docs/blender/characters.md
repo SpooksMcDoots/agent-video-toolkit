@@ -714,3 +714,30 @@ at the head: a sip stretches the sleeve 4.7 to 7.5 times on every body that has 
 pub's table as the scene starts, one puts the glass 1.4 cm into the table top, and one is 2 cm short of the
 glass where it stands (the spec error says so). The checks that catch these were already there; what was
 missing was a film that asked.
+
+## Dancing
+
+`dance` is nine moves on the music's beat, on the spot: `lib/blender/dance.py` holds the poses, the moves and the code
+that keys them. The fields are in the [skill](../../.claude/skills/blender/SKILL.md), a film in
+[`examples/blender-dance`](../../examples/blender-dance/README.md).
+
+What the first version taught (December 2026, a film of three dancers keyed by hand, then the verb):
+
+- **Say when a pose lands, not when it starts.** The body sets off up to 0.8 of a beat before a hit and is still on
+  it. Hits are counted in fractions of a frame from the first beat, so a tempo that is no whole number of frames does
+  not drift: at 124 bpm every hit of a 15 s dance is within half a frame.
+- **A foot moves only while it is off the floor.** When both feet change place, the one with less weight goes first.
+  The film by hand let the second foot slide.
+- **The pelvis comes down when the legs are too short for a stance**, eased over a tenth of a second each way. Without
+  the easing the chest jumped 2.5 cm in the frame a foot left the floor. A bounce switched off at take off did the
+  same (2.8 cm).
+- **A jump is as high as its time in the air allows**, up to 0.3 m.
+- **A hand on its way up or down goes round the face**, not through it.
+
+Checked on the clay cast: three builds, 70 to 180 bpm, sizes 0.6 to 1.2, at 24, 30 and 60 fps, and with a walk before
+and after.
+
+**Limits.** A spec has one character, so a group needs a script: call `dance.perform(person, f0, moves=[...], bpm=...)`
+for each `ClayPerson`. The spacing between dancers is yours to check. **Fitted models do not pass yet.** On Mara every
+hand and foot reaches its mark, but raised arms stretch her sleeves 4.3 to 5.7 times (the limit is 4), and on some
+moves a hand goes into her body or the other hand. The check fails and says where.

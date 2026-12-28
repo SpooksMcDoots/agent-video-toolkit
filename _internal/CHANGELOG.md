@@ -8,6 +8,8 @@ All notable changes to Agent Video Toolkit (claude-code-video-toolkit before v0.
 
 ## Unreleased
 
+- **Dance moves for Blender characters**: a `dance` beat in a shot spec takes a list of moves (`groove`, `point`, `knees`, `lunge`, `clap`, `wings`, `jump`, `spin`, `burst`) and a tempo, and every pose lands on the beat. For the clay cast; fitted models do not pass their checks yet. `examples/blender-dance` is a film of it.
+
 ## 2026-12-25 (v0.33.0)
 
 A cloned voice that runs offline on a Mac, one script that sets up Codex, Kiro, OpenCode or an MCP client, thumbnails

@@ -11,11 +11,12 @@ decides *where things go*: cameras are placed by shot type round their subject a
 the way) before they are kept; acting is verbs (`expression`, `pose`, `shake_head`) rather than keyframes; every
 moment worth a sound is exported with its time, so the sound is on the motion by construction.
 
-Four worked examples:
+Five worked examples:
 
 - `examples/blender-product-shot/spec.json`: a studio stage with no character: a picture on a floating card and
   on a phone, and an imported model, with `reveal`, `orbit` and `product` shots.
 - `examples/blender-disk-panic/spec.json`: a film from one spec (22.5 s, 8 shots, 37 beats).
+- `examples/blender-dance/spec.json`: one character dancing to a tempo, from a single `dance` beat (14.5 s, 9:16).
 - `examples/blender-in-remotion/`: Blender clips inside a Remotion video. A terminal scene cuts to itself on a 3D
   laptop and the camera pulls back; then a transparent character acts beside the list of beats it is acting.
 - `examples/blender-kitchen/`: a fitted character (experimental). Mara, a generated model seated on the rig with
@@ -309,6 +310,7 @@ Character (`who` defaults to the first cast member):
 | `walk` | `to`: `[x, y]`, `facing`, `until`, `curve`, `heading`, `stride` | walk to a spot and stop, facing `facing` degrees. They turn on the spot first when the way to go is more than 30 degrees off, and again at the end. With no `until` or `dur` it takes what the steps need. A footstep in the sound per step. `"curve": true` walks a bend in place of a line and two turns: the feet land on the bend, the body banks into it and the head looks along it; `heading` is the way they are going as they arrive (degrees, like `facing`). `stride` is a step's length as a share of the leg (0.5 by default, a stroll; 0.75 to 0.8 is an unhurried lecturer's walk in fewer steps, 0.3 to 0.85). `steps_s` for each of the `walks` in `checks.json` is the steps a second: 1.4 to 2 is a stroll, near 3 a scurry |
 | `turn` | `facing`, `dur` | turn on the spot, stepping round: the eyes and head go first, the chest follows, and it swings a little past at the end |
 | `stamp` | `count` (3), `beat` (seconds to a stamp, 0.33) | stamp the feet where they stand, each in turn: snow off the boots inside a door. Event `stamp` as each foot lands |
+| `dance` | `moves`, `bpm` (120), `until`, `side`: `left`/`right`, `size` (0.6 to 1.2), `back` (true) | dance on the spot, on the beat of the music. `moves` is a list: `groove`, `point`, `knees`, `lunge`, `clap`, `wings`, `spin` (4 beats each), `jump`, `burst` (2 each). `at` is a beat: they set off there and the first pose lands on the next one. With no `until` the list plays once; with it, the list goes round, and a move done again leads with the other side. The last beat brings them back to standing, or `"back": false` holds the final pose (then only another `dance` can follow). Event `dance_hit` as each pose lands. It moves the head, so keep `look_at` and `head_bob` out of it; `expression`, `blink` and `wink` go over it. For the clay cast: see [Dancing](../../../docs/blender/characters.md#dancing) |
 | `wink` | `side`: `left`/`right` | one eye, the brow dipping with it |
 | `look_at` | `target`: `[x, y, z]`, `camera` or `screen`, `dur` | head and eyes to a point: the neck turns most of the way, the eyes the rest |
 | `glance` | `yaw`, `pitch`, `dur` | the eyes alone, in degrees (up to about 25) |
@@ -694,6 +696,8 @@ by vertex. Its README is the walkthrough; `docs/blender/lecture.md` is what it l
   frames and appends `{"frame", "kind"}` to `self.events` for its sound; then a branch in `compile.py` and, if it
   takes a named choice, a line in `validate()`. Write lengths as `n(frames at 24 fps)` and repeats with
   `ticks()` (`lib/blender/kit.py`), so the verb lasts the same time at any frame rate.
+- New dance move: poses and beats in `lib/blender/dance.py` (`POSES`, `MOVES`), and nothing else; `test_blender_dance.py`
+  dances every move there is.
 - New look: a choice in `lib/blender/cast.py` (`CHOICES`), then the geometry for it in `character.py`.
 - New prop kind: `lib/blender/studio.py`.
 - New shot type: a row in `SHOT_TYPES` (`lib/blender/cameras.py`).

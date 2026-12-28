@@ -31,6 +31,7 @@ from mathutils import Vector  # noqa: E402
 import acting  # noqa: E402
 import cameras  # noqa: E402
 import cast as casting  # noqa: E402
+import dance  # noqa: E402
 import kit  # noqa: E402
 import logo  # noqa: E402
 import motion  # noqa: E402
@@ -60,7 +61,7 @@ SCORE_MOODS = ("calm", "tension", "resolve")
 CHAR_VERBS = {"type", "pose", "expression", "look", "lean", "head_bob", "shake_head", "gulp", "blink", "sweat",
               "tremble", "tap", "celebrate", "hold_arms", "settle", "stand_up", "sit_down", "walk", "turn", "wink", "glance",
               "look_at", "reach", "hand", "point", "talk", "blinks", "gesture", "dust_hands", "carry", "put_down",
-              "pick_up", "hold", "present", "whistle", "sip", "phone", "wag", "lap", "let_go", "stamp", "click"}
+              "pick_up", "hold", "present", "whistle", "sip", "phone", "wag", "lap", "let_go", "stamp", "click", "dance"}
 # how far (m) each kind of contact may be out before the check fails and says where (see ClayPerson.contacts)
 CONTACT_LIMITS = {"hand_in_body": 0.03, "through": 0.03, "foot_slide": 0.03, "touch_miss": 0.03, "snap": 0.02}
 HANDS_APART = 0.005  # nearer than this the two hands are into each other (m)
@@ -600,6 +601,11 @@ def validate(spec, base=None):
                                       and _number(b.get("beat", 0.33)) and 0.2 <= b.get("beat", 0.33) <= 1.0):
             raise SpecError(f'beat at {b["at"]!r}: stamp takes "count" (1 to 8 stamps, 3 unless said) and "beat" '
                             f'(seconds to a stamp, 0.2 to 1.0)')
+        elif verb == "dance":
+            said = dance.problem(b.get("moves"), b.get("bpm", 120), b.get("size", 1.0), b.get("side", "left"),
+                                 b.get("back", True))
+            if said:
+                raise SpecError(f'beat at {b["at"]!r}: {said}')
         elif verb == "turn" and not _number(b.get("facing")):
             raise SpecError(f'beat at {b["at"]!r}: turn needs "facing", a number of degrees '
                             f'(0 faces -Y, positive turns to their left)')
@@ -951,6 +957,9 @@ def build(spec, args):
                         p.turn(f0, f1 if timed else f0 + kit.n(20), b["facing"])
                     elif verb == "stamp":  # (feet stamped where they stand: "count" stamps, "beat" seconds each)
                         p.stamp(f0, int(b.get("count", 3)), float(b.get("beat", 1 / 3)) * 24)
+                    elif verb == "dance":  # (untimed, once through its moves)
+                        dance.perform(p, f0, f1 if timed else None, b["moves"], float(b.get("bpm", 120)),
+                                      float(b.get("size", 1.0)), b.get("side", "left"), b.get("back", True))
                     elif verb == "stand_up":
                         p.stand_up(f0, f1 if timed else f0 + kit.n(40))
                     elif verb == "sit_down":

@@ -1,0 +1,33 @@
+{
+  "title": "Blender dance",
+  "fps": 30,
+  "resolution": "1080x1920",
+  "look": {"exposure": 0.9},
+  "cast": [
+    {"id": "dancer", "seed": 3, "posture": "stand", "at": [2.4, 1.0],
+     "body": {"build": "average", "skin": "#B9795A"},
+     "hair": {"style": "tufts", "color": "dark"},
+     "clothes": {"top": "tee", "top_color": "#E8872B", "pants": "#22304F", "shoes": "#F0F0EC"}}
+  ],
+  "set": {"kind": "desk_room", "palette": {"wall": "#3F7F86", "wall2": "#356B72", "floor": "#8A6B55"}},
+  "sounds": {
+    "dance_hit": [{"tones": [58, 116], "gain": 0.7, "attack": 0.002, "decay": 0.16}]
+  },
+  "shots": [
+    {"id": "front", "dur": 6.5, "type": "fixed", "cam": [2.0, -4.2, 1.35], "aim": [2.4, 1.0, 1.4], "lens": 70},
+    {"id": "low", "dur": 4.0, "type": "fixed", "cam": [3.3, -3.6, 0.5], "aim": [2.4, 1.0, 1.35], "lens": 62},
+    {"id": "finish", "dur": 4.0, "type": "fixed", "cam": [2.4, -4.2, 1.35], "aim": [2.4, 1.0, 1.45], "lens": 70, "push": 0.06}
+  ],
+  "beats": [
+    {"at": 0.0, "do": "expression", "face": "determined"},
+    {"at": 0.5, "do": "dance", "moves": ["groove", "point", "knees", "lunge", "wings", "spin", "burst"], "bpm": 120, "back": false},
+    {"at": 1.0, "do": "expression", "face": "happy"},
+    {"at": 4.6, "do": "expression", "face": "determined"},
+    {"at": 6.5, "do": "expression", "face": "grin"},
+    {"at": 8.6, "do": "expression", "face": "shocked"},
+    {"at": 11.4, "do": "expression", "face": "grin"},
+    {"at": 3.7, "do": "blink"},
+    {"at": 9.8, "do": "blink"},
+    {"at": 13.9, "do": "wink", "side": "left"}
+  ]
+}

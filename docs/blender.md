@@ -26,6 +26,7 @@ moviepy timeline, a video job, an editor), or both from the same spec.
 
 - **How to write a spec:** `.claude/skills/blender/SKILL.md`
 - **A film from one spec:** `examples/blender-disk-panic`
+- **A character dancing on the beat:** `examples/blender-dance`
 - **Blender clips inside a Remotion video:** `examples/blender-in-remotion`
 - **A product stage with no character:** `examples/blender-product-shot`
 - **A fitted character on her feet in a kitchen (experimental):** `examples/blender-kitchen`

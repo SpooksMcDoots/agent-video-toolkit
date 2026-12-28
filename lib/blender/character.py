@@ -1777,8 +1777,13 @@ class ClayPerson:
         """`angle` (radians), as the turn nearest to `ref`: 350 degrees from 10 is 20 back, not 340 on."""
         return ref + (angle - ref + math.pi) % (2 * math.pi) - math.pi
 
-    def _need(self, posture, verb):
+    dance_held = False  # holding the last pose of a dance ("back": false), feet and hips where it left them
+
+    def _need(self, posture, verb, dancing=False):
         self._leg_rig()
+        if self.dance_held and not dancing:
+            raise ValueError(f"{self.id} is holding the last pose of a dance: {verb} needs them back on their feet "
+                             f'(leave out "back": false on the dance)')
         if self.posture != posture:
             raise ValueError(f"{self.id} is {'sitting' if self.posture == 'sit' else 'standing'}: {verb} needs them "
                              f"{'sitting' if posture == 'sit' else 'standing'} "
