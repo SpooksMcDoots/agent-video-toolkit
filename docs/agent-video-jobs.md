@@ -63,8 +63,10 @@ loading: each model is read from disk when its turn comes.
 | Music | 4m |
 | Build and QC | 55s |
 
-A model Windows still has in memory loads much faster: the music step took 46s right after an earlier run. Weights on an
-SSD should help as much, which has not been measured.
+A model Windows still has in memory loads much faster: the music step took 46s right after an earlier run. An SSD
+helps too (`LOCAL_GPU_HF_HOME`): from a SATA SSD that reads 500MB/s, starting FLUX and making a first still took 56s instead
+of about 2m50s, and starting the music model and making a short track took 2m instead of 4m. The image weights may have been
+partly in memory for that run. A whole job from the SSD has not been timed.
 
 ## Commands
 

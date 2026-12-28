@@ -34,7 +34,7 @@ Setup can be re-run, and continues where it stopped. To choose where things go, 
 
 | Variable | Default | Holds |
 |---|---|---|
-| `HF_HOME` | `LOCAL_GPU_HOME/huggingface` | Model weights |
+| `LOCAL_GPU_HF_HOME` | `HF_HOME` if set, else `LOCAL_GPU_HOME/huggingface` | Model weights. Use an SSD: `video_job.py` loads them in turn. It moves this toolkit's weights only, where `HF_HOME` moves every program's |
 | `LOCAL_GPU_HOME` | `.local-gpu/` in this repo | Python environments, uv cache, logs, and the upscaling, LTX and Qwen weights. Use an SSD |
 | `LOCAL_GPU_IDLE_MINUTES` | `10` | How long a loaded model waits for more work |
 | `TOOLKIT_GPU` | `modal` | `local` makes this PC the default for the tools above |

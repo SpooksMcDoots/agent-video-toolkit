@@ -16,7 +16,7 @@ loaded; it exits after LOCAL_GPU_IDLE_MINUTES (default 10) without work. Only on
 tool's server runs at a time, so two models never compete for VRAM.
 
 Environments, uv's cache and logs live in LOCAL_GPU_HOME (default .local-gpu/ in
-this repo). Weights go to HF_HOME if it is set, else to LOCAL_GPU_HOME/huggingface.
+this repo). Weights go to LOCAL_GPU_HF_HOME, else HF_HOME, else LOCAL_GPU_HOME/huggingface.
 Those of LTX and the Qwen image editor go to LOCAL_GPU_HOME/weights, which should be an SSD.
 See docs/local-gpu.md.
 """
@@ -188,7 +188,8 @@ def home() -> Path:
 
 
 def hf_home() -> Path:
-    return Path(os.getenv("HF_HOME") or home() / "huggingface")
+    """The toolkit's own setting comes first: HF_HOME is often set for every program on the PC."""
+    return Path(os.getenv("LOCAL_GPU_HF_HOME") or os.getenv("HF_HOME") or home() / "huggingface")
 
 
 def weights_dir(tool: str) -> Path:
@@ -422,7 +423,7 @@ def setup(tool: str) -> None:
         for path, need in needs:
             if _free_gb(path) < need:
                 raise LocalGpuError(f"{path} needs about {need}GB free, it has {_free_gb(path):.0f}GB. "
-                                    "Set LOCAL_GPU_HOME or HF_HOME to a folder on another drive.")
+                                    "Set LOCAL_GPU_HOME or LOCAL_GPU_HF_HOME to a folder on another drive.")
     # uv's cache sits beside the environments, which also lets it hardlink into them.
     env = {**os.environ, "UV_CACHE_DIR": str(home() / "uv-cache"),
            "UV_PYTHON_INSTALL_DIR": str(home() / "python"),

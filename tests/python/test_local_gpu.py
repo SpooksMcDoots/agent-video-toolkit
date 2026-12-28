@@ -125,6 +125,12 @@ class Routing(unittest.TestCase):
                     loaders._read_ahead(tmp)
                 self.assertEqual([Path(c.args[0]).name for c in opened.call_args_list], expected)
 
+    def test_the_toolkits_own_weights_folder_wins_over_the_one_all_programs_share(self):
+        with mock.patch.dict(os.environ, {"HF_HOME": "shared", "LOCAL_GPU_HF_HOME": "ours"}):
+            self.assertEqual(local_gpu.hf_home(), Path("ours"))
+            os.environ["LOCAL_GPU_HF_HOME"] = ""
+            self.assertEqual(local_gpu.hf_home(), Path("shared"))
+
     def test_music_follows_toolkit_gpu_over_a_cloud_endpoint(self):
         env = {"TOOLKIT_GPU": "local", "MODAL_MUSIC_GEN_ENDPOINT_URL": "https://x"}
         with mock.patch.dict(os.environ, env):
@@ -150,7 +156,7 @@ class VideoTools(unittest.TestCase):
 class Setup(unittest.TestCase):
     def test_ltx_weights_go_beside_the_environments_and_count_against_that_drive(self):
         with tempfile.TemporaryDirectory() as tmp, \
-                mock.patch.dict(os.environ, {"LOCAL_GPU_HOME": tmp, "HF_HOME": tmp + "/hf"}), \
+                mock.patch.dict(os.environ, {"LOCAL_GPU_HOME": tmp, "HF_HOME": tmp + "/hf", "LOCAL_GPU_HF_HOME": ""}), \
                 mock.patch.object(local_gpu, "_free_gb", return_value=1000) as free, \
                 mock.patch.object(local_gpu.shutil, "which", return_value="uv"), \
                 mock.patch("builtins.print"), \
@@ -166,7 +172,7 @@ class Setup(unittest.TestCase):
 
     def test_soulx_code_is_checked_out_at_its_pinned_commit(self):
         with tempfile.TemporaryDirectory() as tmp, \
-                mock.patch.dict(os.environ, {"LOCAL_GPU_HOME": tmp, "HF_HOME": tmp + "/hf"}), \
+                mock.patch.dict(os.environ, {"LOCAL_GPU_HOME": tmp, "HF_HOME": tmp + "/hf", "LOCAL_GPU_HF_HOME": ""}), \
                 mock.patch.object(local_gpu, "_free_gb", return_value=1000), \
                 mock.patch.object(local_gpu.shutil, "which", return_value="uv"), \
                 mock.patch("builtins.print"), \
